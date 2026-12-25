@@ -45,6 +45,14 @@ main { padding: 18px 16px 36px; max-width: 1120px; margin: 0 auto; }
 .conclusion-grid span { display: block; color: var(--muted); font-size: 12px; font-weight: 700; margin-bottom: 4px; }
 .conclusion-grid b { display: block; font-size: 18px; line-height: 1.3; }
 .why { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.5; }
+.port-glance { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 10px; }
+.port-glance div { background: #f4f8f6; border-radius: 14px; padding: 12px; }
+.port-glance span { display: block; color: var(--muted); font-size: 12px; font-weight: 700; margin-bottom: 4px; }
+.port-glance b { display: block; font-size: 18px; line-height: 1.3; }
+#btn-divert { margin: 10px 0 0; }
+.fit-row { display: flex; justify-content: space-between; gap: 8px; align-items: center; background: var(--tint); border-radius: 12px; padding: 10px 12px; margin: 10px 0 0; }
+.fit-row p { margin: 0; font-weight: 700; line-height: 1.4; }
+.hosp-item .note { margin-top: 4px; }
 .ai-bar { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; margin-top: 8px; }
 .ai-bar input, .controls select { width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 12px; font-size: 15px; background: #fff; }
 .chip-row, .spec-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
@@ -138,6 +146,7 @@ body.elder-full .phone-map { height: 260px; }
 @media (max-width: 520px) {
   main { padding: 10px; }
   .hero h1, .conclusion h2 { font-size: 22px; }
+  .port-glance, .fit-row { grid-template-columns: 1fr; display: grid; }
   .iphone { border-width: 8px; border-radius: 28px; min-height: auto; padding: 12px 10px 12px; }
   .phone-map { height: 148px; }
   .phone-dest { font-size: 20px; margin: 6px 0 2px; }

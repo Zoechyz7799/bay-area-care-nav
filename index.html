@@ -51,6 +51,7 @@
             <button type="button" class="btn primary" id="btn-sentence-go" data-i18n="sentencePlan">查這句話</button>
           </div>
           <div class="chip-row" id="sentence-chips"></div>
+          <p class="note" data-i18n="sentenceHonest">一句話由頁面規則讀出，再向高德查路線。這不是模型回答。</p>
           <p class="ai-line" id="sentence-parsed"></p>
           <p class="note" id="sentence-suggest"></p>
           <p class="lookup-note hidden" id="lookup-note"></p>
@@ -66,15 +67,27 @@
             <div><span data-i18n="conclusionMode">走法</span><b id="conclusion-mode">—</b></div>
             <div><span data-i18n="conclusionFare">車費</span><b id="conclusion-fare">—</b></div>
           </div>
+          <div class="port-glance" id="port-glance">
+            <div>
+              <span data-i18n="glanceThis">這次建議</span>
+              <b id="glance-this">—</b>
+            </div>
+            <div>
+              <span data-i18n="glanceEasy">最省力口岸</span>
+              <b id="glance-easy">—</b>
+            </div>
+          </div>
+          <p class="why" id="glance-why"></p>
+          <button type="button" class="btn primary hidden" id="btn-divert" data-i18n="glanceSwitch">改用最省力口岸</button>
           <p class="why" id="conclusion-why"></p>
+          <div id="hospital-fit" class="fit-row hidden">
+            <p id="hospital-fit-text"></p>
+            <button type="button" class="btn primary" id="btn-use-match"></button>
+          </div>
           <p class="note" id="conclusion-next"></p>
         </section>
 
         <div id="compliance-banner" class="compliance hidden" data-i18n="compliance"></div>
-        <div id="diversion-banner" class="diversion hidden">
-          <span data-i18n="diversion"></span>
-          <button type="button" class="btn primary" id="btn-divert" data-i18n="diversionBtn">改用較省力關口</button>
-        </div>
 
         <div class="family-grid">
           <aside class="card controls">
