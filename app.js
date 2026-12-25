@@ -65,7 +65,11 @@
     originTouched: false,
     hospitalChangedFrom: "",
     matchHospitalId: "",
+    checkin: null,
+    checkinBusy: false,
   };
+
+  const CHECKIN_KEY = "baycare.checkin.v1";
 
   const TRIP_PREFS_KEY = "baycare.trip.v1";
 
@@ -195,6 +199,7 @@
     if ($("fare-text")) $("fare-text").textContent = t("planningFare");
     if ($("family-taxi-line")) $("family-taxi-line").textContent = t("planningFare");
     if ($("btn-family-taxi")) $("btn-family-taxi").textContent = t("taxiHelp");
+    if ($("elder-progress")) $("elder-progress").textContent = t("planningFare");
     if ($("elder-dest")) $("elder-dest").textContent = hospitalName;
     if ($("elder-route")) $("elder-route").textContent = portName + " → " + hospitalName;
     if ($("elder-fare")) $("elder-fare").textContent = t("planningFare");
@@ -295,7 +300,7 @@
   function setMapLang(map) {
     if (!map || !map.setLang) return;
     try {
-      map.setLang(state.lang === "en" ? "zh_en" : "zh_cn");
+      map.setLang(state.lang === "en" ? "en" : "zh_cn");
     } catch (e) {
       plainLog(t("mapTitle"), t("offlineRoute"));
     }
@@ -415,7 +420,8 @@
     const raw = String(text || "");
     if (state.lang === "en") {
       const map = { 晴: "Sunny", 多云: "Cloudy", 阴: "Overcast", 雾: "Fog", 雨: "Rain", 小雨: "Light rain", 中雨: "Rain", 大雨: "Heavy rain", 雷阵雨: "Thunderstorm", 雪: "Snow" };
-      return map[raw] || raw;
+      const word = map[raw] || raw;
+      return /[\u3400-\u9fff]/.test(word) ? "Weather update" : word;
     }
     if (state.lang === "zh-HK") {
       const map = { 多云: "多雲", 阴: "陰", 雾: "霧", 雷阵雨: "雷陣雨" };
@@ -747,7 +753,7 @@
       for (const pair of pairs) {
         const r = await searchNear(pair[0], hospital.lnglat, 1000, hospital.city);
         amenity[pair[1]] = r.count || 0;
-        pois.push.apply(pois, r.pois || []);
+        (r.pois || []).forEach((poi) => pois.push({ name: poi.name, lnglat: poi.lnglat, kind: pair[1] }));
       }
     }
     state.amenities = amenity;
@@ -757,8 +763,22 @@
     if ($("cnt-park")) $("cnt-park").textContent = String(amenity.park);
     if ($("cnt-food")) $("cnt-food").textContent = String(amenity.food);
     if ($("cnt-hotel")) $("cnt-hotel").textContent = String(amenity.hotel);
-    if ($("poi-chips")) $("poi-chips").innerHTML = pois.slice(0, 10).map((p) => '<span class="chip">' + escapeHtml(p.name) + "</span>").join("");
+    renderAmenityChips();
     plainLog(t("lookupCallNear"), t("tagLive"));
+  }
+  function renderAmenityChips() {
+    if (!$("poi-chips")) return;
+    const kindLabel = { pharmacy: t("pharmacy"), park: t("park"), food: t("food"), hotel: t("hotel") };
+    const mixed = [];
+    ["pharmacy", "park", "food", "hotel"].forEach((kind) => {
+      (state.amenityPois || []).filter((p) => p.kind === kind).slice(0, 3).forEach((p) => mixed.push(p));
+    });
+    const shown = mixed.length ? mixed : (state.amenityPois || []).slice(0, 10);
+    $("poi-chips").innerHTML = shown.map((p) => {
+      let name = state.lang === "en" ? E.displayPlaceName(p.name, "en") : p.name;
+      if (state.lang === "en" && (!name || name === "Nearby place")) name = kindLabel[p.kind] || "Nearby place";
+      return '<span class="chip">' + escapeHtml(name) + "</span>";
+    }).join("");
   }
 
   function renderControls() {
@@ -1013,7 +1033,8 @@
     }
     $("elder-action").textContent = card.action || t("emptyStep");
     $("elder-land").textContent = card.landmark || "";
-    $("elder-sign").textContent = state.lang === "en" ? t("signboardNote") : "";
+    $("elder-sign").textContent = "";
+    $("elder-sign").classList.add("hidden");
     $("elder-rain").classList.toggle("hidden", !state.tough);
     const metro = parsed && origin ? E.estimateMetroFare(parsed, origin, hospital) : { amount: "—", approx: true };
     $("elder-metro").textContent = t("metroBtn") + " " + t("yuan") + metro.amount;
@@ -1132,13 +1153,201 @@
     renderDemoSteps("tcm-steps", ["tcmStep1", "tcmStep2", "tcmStep3"], state.tcmStep);
   }
 
+  function voiceLooksMale(voice) {
+    const name = String((voice && voice.name) || "");
+    if (/female|woman|girl/i.test(name)) return false;
+    return /\bmale\b|\bman\b|david|daniel|george|james|mark|richard|thomas|fred|\balex\b|ravi|microsoft david|google uk english male|aaron|arthur|bruce|gordon/i.test(name);
+  }
+  function voiceLooksFemale(voice) {
+    const name = String((voice && voice.name) || "");
+    return /female|woman|girl|samantha|karen|moira|fiona|victoria|zira|susan|hazel|serena|kate|linda|heather|salli|joanna|ivy|kimberly|kendra|amy|emma|olivia|google uk english female|microsoft zira|samantha|kathy|kathy|veena|tessa|fiona/i.test(name);
+  }
+  function pickEnglishVoice() {
+    const voices = (window.speechSynthesis && window.speechSynthesis.getVoices()) || [];
+    const english = voices.filter((v) => /^en([-_]|$)/i.test(v.lang || "") || /english/i.test(v.name || ""));
+    const female = english.filter((v) => voiceLooksFemale(v) && !voiceLooksMale(v));
+    if (female.length) {
+      const young = female.find((v) => /samantha|karen|zira|google uk english female|salli|joanna|ivy|amy|emma/i.test(v.name || ""));
+      return young || female[0];
+    }
+    const notMale = english.filter((v) => !voiceLooksMale(v));
+    return notMale[0] || null;
+  }
+  function pickChineseVoice(lang) {
+    const voices = (window.speechSynthesis && window.speechSynthesis.getVoices()) || [];
+    const want = lang === "zh-CN" ? /zh[-_]?CN|cmn|chinese/i : /zh[-_]?HK|zh[-_]?TW|yue|cantonese/i;
+    const matched = voices.filter((v) => want.test((v.lang || "") + " " + (v.name || "")));
+    const female = matched.filter((v) => voiceLooksFemale(v) && !voiceLooksMale(v));
+    return female[0] || matched[0] || null;
+  }
+  let speakSeq = 0;
+  function speakText(text) {
+    if (!text || !window.speechSynthesis) return;
+    const seq = ++speakSeq;
+    const speakNow = function () {
+      if (seq !== speakSeq) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = E.speechLang(state.lang);
+      if (state.lang === "en") {
+        const voice = pickEnglishVoice();
+        if (voice && !voiceLooksMale(voice)) u.voice = voice;
+        u.pitch = 1.15;
+        u.rate = 1;
+      } else {
+        const voice = pickChineseVoice(state.lang);
+        if (voice) u.voice = voice;
+        u.pitch = 1.05;
+        u.rate = 0.95;
+      }
+      window.speechSynthesis.speak(u);
+    };
+    const voices = window.speechSynthesis.getVoices() || [];
+    if (!voices.length) {
+      let spoken = false;
+      const once = function () {
+        if (spoken || seq !== speakSeq) return;
+        spoken = true;
+        speakNow();
+      };
+      window.speechSynthesis.addEventListener("voiceschanged", once, { once: true });
+      setTimeout(once, 400);
+      return;
+    }
+    speakNow();
+  }
   function speakCard() {
     const card = state.cards[state.cardIndex];
-    if (!card || !window.speechSynthesis) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(card.speak || card.action);
-    u.lang = E.speechLang(state.lang);
-    window.speechSynthesis.speak(u);
+    if (!card) return;
+    speakText(card.speak || card.action);
+  }
+
+  function loadCheckin() {
+    try {
+      const raw = localStorage.getItem(CHECKIN_KEY);
+      state.checkin = raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      state.checkin = null;
+    }
+  }
+  function saveCheckin(payload) {
+    state.checkin = payload;
+    try {
+      localStorage.setItem(CHECKIN_KEY, JSON.stringify(payload));
+    } catch (e) {}
+    try {
+      if (window.BroadcastChannel) {
+        const ch = new BroadcastChannel("baycare.checkin");
+        ch.postMessage(payload);
+        ch.close();
+      }
+    } catch (e) {}
+    renderCheckin();
+  }
+  function formatCheckinTime(iso) {
+    if (!iso) return "";
+    try {
+      return new Date(iso).toLocaleString(state.lang === "en" ? "en-GB" : state.lang === "zh-CN" ? "zh-CN" : "zh-HK");
+    } catch (e) {
+      return iso;
+    }
+  }
+  function nearestTripGap(lnglat) {
+    const origin = committedOrigin();
+    const hospital = committedHospital();
+    const parsed = state.trip ? state.trip.parsed : state.parsed;
+    const drive = currentDrive();
+    const points = [];
+    if (origin && origin.lnglat) points.push(origin.lnglat);
+    if (hospital && hospital.lnglat) points.push(hospital.lnglat);
+    ((parsed && parsed.path) || []).forEach((pt) => points.push(pt));
+    ((drive && drive.path) || []).forEach((pt) => points.push(pt));
+    if (!points.length) return null;
+    let best = Infinity;
+    points.forEach((pt) => {
+      const gap = E.haversineMeters(lnglat, pt);
+      if (gap < best) best = gap;
+    });
+    return best;
+  }
+  function checkinPlaceText(item) {
+    if (!item || item.lng == null || item.lat == null) return "";
+    const lng = Number(item.lng).toFixed(5);
+    const lat = Number(item.lat).toFixed(5);
+    return lng + ", " + lat;
+  }
+  function checkinSummary(item) {
+    if (!item) return t("checkinNone");
+    if (item.status === "denied") return t("checkinDenied");
+    if (item.status === "unavailable") return t("checkinUnavailable");
+    const bits = [];
+    if (item.safe) bits.push(t("checkinSafeYes"));
+    bits.push(t("checkinPlace") + " · " + checkinPlaceText(item));
+    bits.push(t("checkinTime") + " · " + formatCheckinTime(item.at));
+    if (item.lng != null && item.lat != null) {
+      const gap = nearestTripGap([Number(item.lng), Number(item.lat)]);
+      if (gap == null) bits.push(t("checkinTripUnknown"));
+      else bits.push(gap <= 1200 ? t("checkinOnTrip") : t("checkinOffTrip"));
+    }
+    return bits.join(" · ");
+  }
+  function renderCheckin() {
+    const item = state.checkin;
+    const summary = checkinSummary(item);
+    if ($("family-checkin-status")) $("family-checkin-status").textContent = summary;
+    if ($("family-checkin-detail")) $("family-checkin-detail").textContent = t("checkinNeedPerm");
+    if ($("elder-side-checkin")) $("elder-side-checkin").textContent = summary;
+    if ($("elder-checkin-status")) {
+      if (state.checkinBusy) $("elder-checkin-status").textContent = t("checkinWaiting");
+      else if (!item) $("elder-checkin-status").textContent = t("checkinNeedPerm");
+      else $("elder-checkin-status").textContent = summary;
+    }
+  }
+  function readElderLocation() {
+    return new Promise((resolve) => {
+      if (!navigator.geolocation) {
+        resolve({ status: "unavailable" });
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const coords = pos && pos.coords;
+          if (!coords || coords.longitude == null || coords.latitude == null) {
+            resolve({ status: "unavailable" });
+            return;
+          }
+          resolve({
+            status: "ok",
+            lng: coords.longitude,
+            lat: coords.latitude,
+            accuracy: coords.accuracy,
+          });
+        },
+        (err) => {
+          if (err && err.code === 1) resolve({ status: "denied" });
+          else resolve({ status: "unavailable" });
+        },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+      );
+    });
+  }
+  async function shareElderCheckin(safe) {
+    if (state.checkinBusy) return;
+    state.checkinBusy = true;
+    renderCheckin();
+    const loc = await readElderLocation();
+    state.checkinBusy = false;
+    const payload = {
+      at: new Date().toISOString(),
+      status: loc.status,
+      safe: !!safe,
+      lng: loc.status === "ok" ? loc.lng : null,
+      lat: loc.status === "ok" ? loc.lat : null,
+      accuracy: loc.status === "ok" ? loc.accuracy : null,
+    };
+    saveCheckin(payload);
+    if (loc.status === "ok") toast(safe ? t("checkinSafeSent") : t("checkinShared"));
+    else toast(loc.status === "denied" ? t("checkinDenied") : t("checkinUnavailable"));
   }
 
   async function buildBoards(origin, hospital, fresh) {
@@ -1387,6 +1596,8 @@
     renderLookup();
     renderHospitalFit();
     renderDiversion();
+    renderAmenityChips();
+    renderCheckin();
     if ($("taxi-sheet") && !$("taxi-sheet").classList.contains("hidden")) openTaxiSheet();
     if (state.routeStatusKey) $("route-status").textContent = t(state.routeStatusKey);
     setMapLang(state.routeMap);
@@ -1935,7 +2146,8 @@
     on("btn-close-sheet", "click", () => $("taxi-sheet").classList.add("hidden"));
     on("btn-copy-coord", "click", async () => {
       const o = committedOrigin();
-      const text = o.pickupZh + " " + o.lnglat.join(",");
+      const pickup = state.lang === "en" ? E.pickupLabel(o, "en") : o.pickupZh;
+      const text = pickup + " " + o.lnglat.join(",");
       try { await navigator.clipboard.writeText(text); toast(t("copied")); } catch (e) { toast(text); }
     });
     on("btn-open-ride", "click", () => {
@@ -1953,6 +2165,23 @@
       renderElder();
     });
     on("elder-speak", "click", speakCard);
+    on("elder-share-loc", "click", () => shareElderCheckin(false));
+    on("elder-safe", "click", () => shareElderCheckin(true));
+    window.addEventListener("storage", (ev) => {
+      if (ev.key === CHECKIN_KEY) {
+        loadCheckin();
+        renderCheckin();
+      }
+    });
+    try {
+      if (window.BroadcastChannel) {
+        const checkinChannel = new BroadcastChannel("baycare.checkin");
+        checkinChannel.onmessage = () => {
+          loadCheckin();
+          renderCheckin();
+        };
+      }
+    } catch (e) {}
     on("btn-copy-elder", "click", async () => {
       const text = state.cards.map((c, i) => i + 1 + ". " + c.action + " " + c.landmark).join("\n");
       try { await navigator.clipboard.writeText(text); toast(t("copied")); } catch (e) { toast(t("copied")); }
@@ -1968,8 +2197,10 @@
   async function boot() {
     if (!DATA || !E || !I18N) return;
     loadTripPrefs();
+    loadCheckin();
     applyStaticI18n();
     bind();
+    renderCheckin();
     renderControls();
     renderLookup();
     renderFacilityCompare();

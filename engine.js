@@ -458,7 +458,279 @@
   function locName(obj, lang) {
     if (!obj) return "";
     if (typeof obj === "string") return obj;
+    if (lang === "en") return obj.en || obj["zh-CN"] || obj["zh-HK"] || "";
     return obj[lang] || obj["zh-CN"] || obj["zh-HK"] || "";
+  }
+  function hasCjk(text) {
+    return /[\u3400-\u9fff]/.test(String(text || ""));
+  }
+  const PLACE_EN = {
+    福田口岸: "Futian Port",
+    福田口岸北广场: "Futian Port north plaza",
+    福田口岸北廣場: "Futian Port north plaza",
+    罗湖口岸: "Luohu Port",
+    羅湖口岸: "Luohu Port",
+    罗湖口岸联检广场: "Luohu Port joint inspection plaza",
+    深圳湾口岸: "Shenzhen Bay Port",
+    深圳灣口岸: "Shenzhen Bay Port",
+    莲塘口岸: "Liantang Port",
+    蓮塘口岸: "Liantang Port",
+    福田高铁站: "Futian high-speed rail station",
+    福田: "Futian",
+    罗湖: "Luohu",
+    羅湖: "Luohu",
+    国贸: "Guomao",
+    老街: "Laojie",
+    大剧院: "Grand Theater",
+    科学馆: "Science Museum",
+    华强路: "Huaqiang Road",
+    岗厦: "Gangxia",
+    会展中心: "Convention and Exhibition Center",
+    購物公園: "Shopping Park",
+    购物公园: "Shopping Park",
+    香蜜湖: "Xiangmihu",
+    车公庙: "Chegongmiao",
+    竹子林: "Zhuzilin",
+    侨城东: "Qiaocheng East",
+    华侨城: "OCT",
+    世界之窗: "Window of the World",
+    宝体: "Baoti",
+    寶體: "Baoti",
+    高新园: "Hi-Tech Park",
+    深大: "Shenzhen University",
+    桃园: "Taoyuan",
+    大新: "Daxin",
+    鲤鱼门: "Liyumen",
+    前海湾: "Qianhaiwan",
+    新安: "Xin'an",
+    宝安中心: "Bao'an Center",
+    宝体站: "Baoti",
+    机场东: "Airport East",
+    机场: "Airport",
+    后瑞: "Hourui",
+    固戍: "Gushu",
+    西乡: "Xixiang",
+    坪洲: "Pingzhou",
+    宝安体育场: "Bao'an Stadium",
+    赤湾: "Chiwan",
+    蛇口港: "Shekou Port",
+    海上世界: "Sea World",
+    水湾: "Shuiwan",
+    东角头: "Dongjiaotou",
+    湾厦: "Wanxia",
+    海月: "Haiyue",
+    登良: "Dengliang",
+    后海: "Houhai",
+    科苑: "Keyuan",
+    红树湾: "Hongshuwan",
+    世界之窗站: "Window of the World",
+    侨城北: "Qiaocheng North",
+    深康: "Shenkang",
+    安托山: "Antuo Hill",
+    农林: "Nonglin",
+    车公庙站: "Chegongmiao",
+    香梅北: "Xiangmei North",
+    景田: "Jingtian",
+    莲花西: "Lianhua West",
+    福田站: "Futian",
+    市民中心: "Civic Center",
+    少年宫: "Children's Palace",
+    莲花北: "Lianhua North",
+    上梅林: "Shangmeilin",
+    民乐: "Minle",
+    白石龙: "Baishilong",
+    深圳北站: "Shenzhen North",
+    红山: "Hongshan",
+    上塘: "Shangtang",
+    龙胜: "Longsheng",
+    龙华: "Longhua",
+    清湖: "Qinghu",
+    清湖北: "Qinghu North",
+    竹村: "Zhucun",
+    茜坑: "Xikeng",
+    长湖: "Changhu",
+    观澜: "Guanlan",
+    松元厦: "Songyuanxia",
+    观澜湖: "Guanlan Lake",
+    牛湖: "Niuhu",
+    福民: "Fumin",
+    福田口岸站: "Futian Checkpoint",
+    赤尾: "Chiwei",
+    华强北: "Huaqiang North",
+    燕南: "Yannan",
+    八卦岭: "Bagualing",
+    银湖: "Yinhu",
+    翰岭: "Hanling",
+    梅村: "Meicun",
+    下梅林: "Xiameilin",
+    梅景: "Meijing",
+    莲花村: "Lianhua Village",
+    华新: "Huaxin",
+    通新岭: "Tongxinling",
+    红岭: "Hongling",
+    老街站: "Laojie",
+    晒布: "Shaibu",
+    翠竹: "Cuizhu",
+    田贝: "Tianbei",
+    水贝: "Shuibei",
+    草埔: "Caopu",
+    布吉: "Buji",
+    木棉湾: "Mumianwan",
+    大芬: "Dafen",
+    丹竹头: "Danzhutou",
+    六约: "Liuyue",
+    塘坑: "Tangkeng",
+    横岗: "Henggang",
+    永湖: "Yonghu",
+    荷坳: "He'ao",
+    大运: "Universiade",
+    爱联: "Ailian",
+    吉祥: "Jixiang",
+    龙城广场: "Longcheng Square",
+    南联: "Nanlian",
+    双龙: "Shuanglong",
+    益田: "Yitian",
+    石厦: "Shixia",
+    购物公园站: "Shopping Park",
+    香蜜: "Xiangmi",
+    侨香: "Qiaoxiang",
+    香蜜湖站: "Xiangmihu",
+    深大南: "Shenzhen University South",
+    粤海门: "Yuehaimen",
+    高新南: "Hi-Tech South",
+    红树湾南: "Hongshuwan South",
+    深圳湾公园: "Shenzhen Bay Park",
+    登良站: "Dengliang",
+    南山: "Nanshan",
+    南油: "Nanyou",
+    南油西: "Nanyou West",
+    荔湾: "Liwan",
+    铁路公园: "Railway Park",
+    妈湾: "Mawan",
+    前湾公园: "Qianwan Park",
+    前湾: "Qianwan",
+    桂湾: "Guiwan",
+    前海湾站: "Qianhaiwan",
+    临海: "Linhai",
+    宝华: "Baohua",
+    翻身: "Fanshen",
+    灵芝: "Lingzhi",
+    洪浪北: "Honglang North",
+    兴东: "Xingdong",
+    留仙洞: "Liuxiandong",
+    西丽: "Xili",
+    大学城: "University Town",
+    塘朗: "Tanglang",
+    长岭陂: "Changlingpi",
+    深圳北: "Shenzhen North",
+    民治: "Minzhi",
+    五和: "Wuhe",
+    坂田: "Bantian",
+    杨美: "Yangmei",
+    上水径: "Shangshuijing",
+    下水径: "Xiashuijing",
+    长龙: "Changlong",
+    布吉站: "Buji",
+    百鸽笼: "Baigelong",
+    布心: "Buxin",
+    太安: "Tai'an",
+    怡景: "Yijing",
+    黄贝岭: "Huangbeiling",
+    湖贝: "Hubei",
+    新秀: "Xinxiu",
+    莲塘: "Liantang",
+    仙湖路: "Xianhu Road",
+    莲塘口岸站: "Liantang Checkpoint",
+    梧桐山南: "Wutong Mountain South",
+    沙头角: "Shatoujiao",
+    海山: "Haishan",
+    盐田港西: "Yantian Port West",
+    深外高中: "Shenwai Senior High School",
+    盐田路: "Yantian Road",
+    鸿安围: "Hong'anwei",
+    盐田墟: "Yantianxu",
+    大梅沙: "Dameisha",
+    小梅沙: "Xiaomeisha",
+    溪涌: "Xichong",
+    海上田园: "Maritime Field",
+    机场北: "Airport North",
+    福永: "Fuyong",
+    桥头: "Qiaotou",
+    塘尾: "Tangwei",
+    马安山: "Ma'anshan",
+    沙井: "Shajing",
+    后亭: "Houting",
+    松岗: "Songgang",
+    碧头: "Bitou",
+    机场东站: "Airport East",
+    碧海湾: "Bihaiwan",
+    宝安: "Bao'an",
+    前海: "Qianhai",
+    南山医院: "Nanshan Hospital",
+    南山区人民医院: "Nanshan District People's Hospital",
+    南方医科大学深圳医院: "Southern Medical University Shenzhen Hospital",
+    南方醫科大學深圳醫院: "Southern Medical University Shenzhen Hospital",
+    香港大学深圳医院: "University of Hong Kong-Shenzhen Hospital",
+    香港大學深圳醫院: "University of Hong Kong-Shenzhen Hospital",
+    深圳新风和睦家医院: "Shenzhen New Frontier United Family Hospital",
+    北京大学深圳医院: "Peking University Shenzhen Hospital",
+    深圳爱康健口腔医院: "CKJ Dental Hospital",
+    广东省中医院: "Guangdong Provincial Hospital of TCM",
+    医院入口: "hospital entrance",
+    醫院入口: "hospital entrance",
+    便利店: "convenience store",
+    地铁站: "metro station",
+    地鐵站: "metro station",
+  };
+  function englishPlaceName(name) {
+    let raw = String(name || "").trim();
+    if (!raw) return "";
+    raw = raw.replace(/[\[\]]/g, "").trim();
+    if (PLACE_EN[raw]) return PLACE_EN[raw];
+    const stripped = raw.replace(/站$/, "").replace(/地铁站$/, "").trim();
+    if (PLACE_EN[stripped]) return PLACE_EN[stripped];
+    let out = raw;
+    Object.keys(PLACE_EN)
+      .sort((a, b) => b.length - a.length)
+      .forEach((key) => {
+        if (out.indexOf(key) !== -1) out = out.split(key).join(PLACE_EN[key]);
+      });
+    out = out
+      .replace(/([A-Za-z0-9]+)口/g, "Exit $1")
+      .replace(/出口/g, "Exit")
+      .replace(/地铁站/g, "metro station")
+      .replace(/地鐵站/g, "metro station")
+      .replace(/医院/g, "Hospital")
+      .replace(/醫院/g, "Hospital")
+      .replace(/药房|藥房|药店|藥店/g, "Pharmacy")
+      .replace(/公园|公園/g, "Park")
+      .replace(/酒店|宾馆|賓館/g, "Hotel")
+      .replace(/餐厅|餐廳|饭店|飯店/g, "Restaurant")
+      .replace(/便利店/g, "convenience store")
+      .replace(/广场|廣場/g, "Plaza")
+      .replace(/口岸/g, "Port")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (hasCjk(out)) return "";
+    return out;
+  }
+  function displayPlaceName(name, lang) {
+    const raw = String(name || "").trim();
+    if (!raw) return "";
+    if (lang === "en") return englishPlaceName(raw) || "Nearby place";
+    if (lang === "zh-HK") return toHK(raw);
+    return raw;
+  }
+  function hospitalLabel(hospital, lang) {
+    if (!hospital || !hospital.name) return "";
+    if (lang === "en") return hospital.name.en || englishPlaceName(hospital.name["zh-CN"]) || "the hospital";
+    if (lang === "zh-CN") return hospital.name["zh-CN"] || hospital.name["zh-HK"] || "";
+    return hospital.name["zh-HK"] || hospital.name["zh-CN"] || "";
+  }
+  function pickupLabel(origin, lang) {
+    if (!origin) return "";
+    if (lang === "en") return (origin.pickupLandmark && origin.pickupLandmark.en) || englishPlaceName(origin.pickupZh) || "the pickup point";
+    return locName(origin.pickupLandmark, lang) || origin.pickupZh || "";
   }
 
   function buildElderCards(parsed, origin, hospital, landmarkPois, lang) {
@@ -467,36 +739,44 @@
     const zh = lang !== "en";
     function pushWalk(distance, action, landmark) {
       const mins = walkMinutes(distance);
-      const mark = landmark ? "[" + landmark + "]" : "";
+      const shown = landmark ? displayPlaceName(landmark, lang) : "";
+      const mark = shown ? "[" + shown + "]" : "";
       let actionText;
-      if (lang === "en") actionText = "Walk ~" + mins + " min" + (mark ? " to " + mark : "");
+      if (lang === "en") actionText = "Walk about " + mins + " min" + (mark ? " to " + mark : "");
       else if (lang === "zh-CN") actionText = "走约 " + mins + " 分钟（" + Math.round(distance) + "米）";
       else actionText = "行約 " + mins + " 分鐘（" + Math.round(distance) + "米）";
+      const fallback = lang === "en" ? "Follow the large signs" : lang === "zh-CN" ? "沿着大字路牌慢慢走" : "沿大字路牌前行";
       cards.push({
         kind: "walk",
         icon: stepIcon("walk", action),
         action: actionText,
-        landmark: mark || (lang === "en" ? "Follow the large signs" : "沿大字路牌前行"),
-        speak: actionText + " " + (mark || ""),
+        landmark: mark || fallback,
+        speak: lang === "en" ? actionText : actionText + (mark ? " " + mark : " " + fallback),
       });
     }
 
     if (parsed && parsed.transitUnsuitable) {
-      const pickup = origin ? (lang === "en" ? origin.pickupZh : locName(origin.pickupLandmark, lang) || origin.pickupZh) : "";
+      const pickup = pickupLabel(origin, lang);
+      const hospitalName = hospitalLabel(hospital, lang);
+      const taxiAction = lang === "en" ? "Ask family to book a taxi" : lang === "zh-CN" ? "叫子女帮忙叫车" : "叫子女幫手叫車";
       cards.push({
         kind: "taxi",
         icon: "🚕",
-        action: lang === "en" ? "Ask family to book a taxi" : lang === "zh-CN" ? "请家人帮忙叫车" : "叫子女幫手叫車",
-        landmark: hospital ? "[" + (lang === "zh-HK" ? hospital.name["zh-HK"] : hospital.name["zh-CN"]) + "]" : "",
-        speak: lang === "en" ? "Ask family to book a taxi to the hospital" : "叫子女幫手叫車去醫院",
+        action: taxiAction,
+        landmark: hospitalName ? "[" + hospitalName + "]" : "",
+        speak: lang === "en"
+          ? "Ask family to book a taxi to " + (hospitalName || "the hospital")
+          : lang === "zh-CN"
+            ? "请子女帮忙叫车去医院"
+            : "叫子女幫手叫車去醫院",
       });
       pushWalk(180, "直行", pickup);
       cards.push({
         kind: "arrive",
         icon: "🏁",
         action: lang === "en" ? "Arrive" : lang === "zh-CN" ? "到达医院" : "到達醫院",
-        landmark: hospital ? "[" + (lang === "zh-HK" ? hospital.name["zh-HK"] : hospital.name["zh-CN"] || hospital.name["zh-HK"]) + "]" : "",
-        speak: lang === "en" ? "Arrive" : "到達醫院",
+        landmark: hospitalName ? "[" + hospitalName + "]" : "",
+        speak: lang === "en" ? "Arrive at " + (hospitalName || "the hospital") : lang === "zh-CN" ? "到达医院" : "到達醫院",
       });
       return cards;
     }
@@ -507,14 +787,15 @@
       const end = hospital && hospital.lnglat;
       const meters = Math.round(haversineMeters(start, end) * 1.2) || 400;
       const near = pois[0];
-      pushWalk(Math.min(meters, 280), "直行", landmarkName(near) || (origin && origin.pickupZh) || "");
+      pushWalk(Math.min(meters, 280), "直行", landmarkName(near) || pickupLabel(origin, lang) || "");
       if (pois[1]) pushWalk(Math.min(220, meters), "直行", pois[1].name);
+      const hospitalName = hospitalLabel(hospital, lang);
       cards.push({
         kind: "arrive",
         icon: "🏁",
         action: lang === "en" ? "Arrive" : lang === "zh-CN" ? "到达" : "到達",
-        landmark: hospital ? "[" + (lang === "zh-HK" ? hospital.name["zh-HK"] : hospital.name["zh-CN"] || hospital.name["zh-HK"]) + "]" : "",
-        speak: lang === "en" ? "Arrive at the hospital" : "到達醫院",
+        landmark: hospitalName ? "[" + hospitalName + "]" : "",
+        speak: lang === "en" ? "Arrive at " + (hospitalName || "the hospital") : lang === "zh-CN" ? "到达医院" : "到達醫院",
       });
       return cards.slice(0, 8);
     }
@@ -543,37 +824,41 @@
       const stops = seg.rideStops !== "" && seg.rideStops != null ? seg.rideStops : "";
       let action;
       const lineLabel = lang === "en" ? line.labelEN || line.label : lang === "zh-CN" ? line.labelCN || line.label : line.label;
-      const direction = safeDirection(lang === "zh-HK" ? toHK(line.direction) : line.direction);
-      const offShow = lang === "zh-HK" ? toHK(off) : off;
-      const exitShow = lang === "zh-HK" ? toHK(exit) : exit;
+      const directionRaw = safeDirection(lang === "zh-HK" ? toHK(line.direction) : line.direction);
+      const direction = lang === "en" ? displayPlaceName(directionRaw, "en") : directionRaw;
+      const offShow = displayPlaceName(off, lang);
+      const exitShow = displayPlaceName(exit, lang);
       if (lang === "en") {
-        action = (lineLabel || "Metro") + (direction ? " toward " + direction : "") + (stops !== "" ? " · " + stops + " stops" : "");
+        action = (lineLabel || "Metro") + (direction && direction !== "Nearby place" ? " toward " + direction : "") + (stops !== "" ? " · " + stops + " stops" : "");
       } else if (lang === "zh-CN") {
         action = (lineLabel || "地铁") + (direction ? " 往" + direction + "方向" : "") + (stops !== "" ? " · 坐 " + stops + " 站" : "");
       } else {
         action = (lineLabel || "地鐵") + (direction ? " 往" + direction + "方向" : "") + (stops !== "" ? " · 坐 " + stops + " 站" : "");
       }
-      const landmark = "[" + (offShow || (lang === "zh-CN" ? "下车" : "落車")) + (exitShow ? " " + exitShow : "") + "]";
+      const stopNameShow = offShow || (lang === "en" ? "the next station" : lang === "zh-CN" ? "下车" : "落車");
+      const landmark = "[" + stopNameShow + (exitShow && exitShow !== "Nearby place" ? " " + exitShow : "") + "]";
+      const alight = lang === "en" ? "Get off at " + landmark : (lang === "zh-CN" ? "在" : "喺") + landmark + (lang === "zh-CN" ? "下车" : "落車");
       cards.push({
         kind: seg.kind,
         icon: stepIcon(seg.kind, ""),
         line,
         action,
-        landmark: lang === "en" ? "Alight at " + landmark : (lang === "zh-CN" ? "在" : "喺") + landmark + (lang === "zh-CN" ? "下车" : "落車"),
-        speak: action + " " + landmark,
+        landmark: alight,
+        speak: lang === "en" ? action + ". " + alight : lang === "zh-CN" ? action + "。 " + alight : action + " " + landmark,
         board: on,
       });
     });
     flushWalk();
     if (!cards.length) {
-      pushWalk(parsed.walkMeters || 300, "直行", origin && origin.pickupZh);
+      pushWalk(parsed.walkMeters || 300, "直行", pickupLabel(origin, lang));
     }
+    const arriveName = hospitalLabel(hospital, lang);
     cards.push({
       kind: "arrive",
       icon: "🏁",
       action: lang === "en" ? "Arrive" : lang === "zh-CN" ? "到达医院" : "到達醫院",
-      landmark: hospital ? "[" + (lang === "zh-HK" ? hospital.name["zh-HK"] : hospital.name["zh-CN"] || hospital.name["zh-HK"]) + "]" : "",
-      speak: lang === "en" ? "Arrive" : "到達醫院",
+      landmark: arriveName ? "[" + arriveName + "]" : "",
+      speak: lang === "en" ? "Arrive at " + (arriveName || "the hospital") : lang === "zh-CN" ? "到达医院" : "到達醫院",
     });
 
     while (cards.length > 8) {
@@ -593,9 +878,9 @@
       cards.splice(Math.max(0, cards.length - 1), 0, {
         kind: "walk",
         icon: "⬆️",
-        action: lang === "en" ? "Walk ~2 min to [医院入口]" : lang === "zh-CN" ? "走约 2 分钟（90米）" : "行約 2 分鐘（90米）",
-        landmark: lang === "en" ? "[医院入口]" : "[醫院入口]",
-        speak: lang === "en" ? "Walk to the hospital entrance" : "行到醫院入口",
+        action: lang === "en" ? "Walk about 2 min to the hospital entrance" : lang === "zh-CN" ? "走约 2 分钟（90米）" : "行約 2 分鐘（90米）",
+        landmark: lang === "en" ? "[hospital entrance]" : lang === "zh-CN" ? "[医院入口]" : "[醫院入口]",
+        speak: lang === "en" ? "Walk to the hospital entrance" : lang === "zh-CN" ? "走到医院入口" : "行到醫院入口",
       });
     }
     return cards.slice(0, 8);
@@ -747,6 +1032,10 @@
     speechLang,
     walkMinutes,
     stripCompass,
+    displayPlaceName,
+    englishPlaceName,
+    hospitalLabel,
+    pickupLabel,
     SZ_LINE_COLORS,
     GAP_MS,
     PLACE_SEARCH_CAP,

@@ -170,6 +170,13 @@
           <p class="note" data-i18n="waitNote">醫院候診沒有可公開核對的即時來源，這裡不顯示候診分鐘。</p>
         </div>
 
+        <div class="card checkin-card" id="family-checkin">
+          <strong data-i18n="checkinTitle">長者報平安</strong>
+          <p class="note" data-i18n="checkinLead">這是長者手機分享的位置，不是醫院或海關的即時資料。</p>
+          <p class="checkin-status" id="family-checkin-status">長者尚未分享位置。</p>
+          <p class="note" id="family-checkin-detail"></p>
+        </div>
+
         <div class="card data-note" id="data-note">
           <strong data-i18n="dataNoteTitle">數據口徑說明</strong>
           <p class="note" data-i18n="dataNoteLive">路線、天氣、關口 3 公里設施數量、各關口地鐵與打車比較、車費估算，來自頁面載入時的高德地圖 JS API 即時查詢，並用本地快取減少重複請求。</p>
@@ -213,11 +220,18 @@
               <button type="button" class="btn ghost" id="elder-metro">地鐵</button>
               <button type="button" class="btn primary" id="elder-taxi">叫子女幫手叫車</button>
             </div>
+            <div class="elder-checkin">
+              <button type="button" class="btn ghost" id="elder-share-loc" data-i18n="checkinShare">分享目前位置</button>
+              <button type="button" class="btn primary" id="elder-safe" data-i18n="checkinSafe">報平安</button>
+              <p class="note" id="elder-checkin-status"></p>
+            </div>
           </div>
           <aside class="card elder-side">
             <p class="eyebrow" data-i18n="phoneSideTitle">家人可對照</p>
             <p class="note" data-i18n="phoneSideNote">手機上的醫院、路線和車費，與家人網頁同一程。</p>
             <p id="phone-sync-line" class="sync-line">—</p>
+            <p class="note" data-i18n="checkinLead">這是長者手機分享的位置，不是醫院或海關的即時資料。</p>
+            <p class="checkin-status" id="elder-side-checkin">長者尚未分享位置。</p>
             <button type="button" class="btn primary wfull" id="btn-copy-elder" data-i18n="copyShare">複製發送 WhatsApp/微信</button>
             <button type="button" class="btn ghost wfull" id="btn-full" data-i18n="fullscreen">全屏特大字</button>
             <button type="button" class="btn ghost wfull" id="btn-back-family" data-i18n="backFamily">返回家人網頁</button>
