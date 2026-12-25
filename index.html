@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='4' fill='%230f6e6b'/></svg>" />
     <title>灣區康行：大灣區跨境慢病與中醫就醫智能護航</title>
     <script>
       window._AMapSecurityConfig = { securityJsCode: "f6ba3476b70648f0d3aa5fec61297ea8" };
@@ -42,6 +43,17 @@
           </div>
           <button type="button" class="btn primary" id="btn-preview-elder" data-i18n="previewElder">打開長者手機</button>
         </div>
+
+        <section class="card sentence-card" id="sentence-card">
+          <div class="sentence-bar">
+            <input id="sentence-input" type="search" data-i18n-placeholder="sentencePlaceholder" placeholder="用一句話說明需求，例如腳痛、醫療券、關口" autocomplete="off" />
+            <button type="button" class="btn ghost mic-btn" id="btn-sentence-voice" data-i18n-aria="sentenceSpeak" aria-label="語音輸入">🎤</button>
+            <button type="button" class="btn primary" id="btn-sentence-go" data-i18n="sentencePlan">查這句話</button>
+          </div>
+          <div class="chip-row" id="sentence-chips"></div>
+          <p class="ai-line" id="sentence-parsed"></p>
+          <p class="note" id="sentence-suggest"></p>
+        </section>
 
         <section class="card conclusion" id="conclusion-card">
           <p class="eyebrow" data-i18n="conclusionEyebrow">這次建議</p>
@@ -86,7 +98,7 @@
               <summary data-i18n="askSummary">用一句話說明需求</summary>
               <div class="ai-bar">
                 <input id="ai-input" data-i18n-placeholder="aiPlaceholder" placeholder="例如年齡、腳痛、醫療券、口岸" />
-                <button type="button" class="btn ghost" id="btn-voice" data-i18n="aiSpeak">語音</button>
+                <button type="button" class="btn ghost" id="btn-voice" data-i18n="aiSpeak" data-i18n-aria="sentenceSpeak">語音</button>
                 <button type="button" class="btn primary" id="btn-ai" data-i18n="aiPlan">按這句話更新</button>
               </div>
               <div class="chip-row" id="ai-chips"></div>
@@ -122,46 +134,41 @@
           </div>
         </div>
 
-        <div class="card" id="qianyu-facility-card">
+        <div class="card" id="facility-card">
           <div class="map-head">
-            <strong data-i18n="qianyuCompareTitle">依據二：關口附近有什麼</strong>
-            <span class="tag qianyu" data-i18n="tagQianyu">千輿統計</span>
+            <strong data-i18n="facilityTitle">依據二：關口附近有什麼</strong>
+            <span class="tag live" data-i18n="tagSearch">高德即時檢索</span>
           </div>
-          <p class="note" data-i18n="qianyuScope">內地側 3 公里</p>
-          <p class="note" data-i18n="qianyuDef">醫院含專科門診，中醫按名稱識別，酒店含旅館和部分公寓。</p>
-          <p class="note" data-i18n="qianyuNotLive">這是設施統計，不是海關實時人數，也不是醫院候診時間。</p>
-          <div class="qianyu-table-wrap">
-            <table class="qianyu-table" id="qianyu-compare"></table>
+          <p class="note" data-i18n="facilityScope">內地側 3 公里，按高德地點檢索即時計數。</p>
+          <p class="note" id="facility-status" data-i18n="facilityLoading">正在向高德檢索各關口附近設施…</p>
+          <div class="evidence-table-wrap">
+            <table class="evidence-table" id="facility-compare"></table>
           </div>
         </div>
 
-        <div class="card" id="qianyu-drive-card">
+        <div class="card" id="port-compare-card">
           <div class="map-head">
-            <strong data-i18n="qianyuDriveTitle">依據三：關口到醫院要開多久</strong>
-            <span class="tag qianyu" data-i18n="tagQianyu">千輿統計</span>
+            <strong data-i18n="portCompareTitle">依據三：同一醫院，各關口怎麼走</strong>
+            <span class="tag live" data-i18n="tagRoute">高德即時算路</span>
           </div>
-          <p class="note" data-i18n="qianyuDriveMeta">查詢時間 2026-12-25 · 高德速度最快策略 · 含當時路況 · 時間為約數</p>
-          <p class="note" data-i18n="qianyuDriveLiveNote">這張表不改上面的即時路線、車費和時間。</p>
-          <div class="qianyu-table-wrap">
-            <table class="qianyu-table qianyu-drive" id="qianyu-drive-family"></table>
+          <p class="note" id="port-compare-target"></p>
+          <p class="note" id="port-compare-status" data-i18n="portCompareLoading">正在向高德計算各關口到這間醫院的地鐵和打車…</p>
+          <div class="evidence-table-wrap">
+            <table class="evidence-table port-compare" id="port-compare"></table>
           </div>
-          <p class="note" data-i18n="qianyuDriveTollSmu">福田口岸到南醫大約有 9 元高速費。</p>
-          <p class="note" data-i18n="qianyuDriveTollGz">跨廣州路線高速通行費約 100 到 125 元。</p>
-        </div>
-
-        <div class="card" id="qianyu-crowd-card">
-          <div class="map-head">
-            <strong data-i18n="crowdTitle">依據四：關口附近一週有多少人到達</strong>
-            <span class="tag qianyu" data-i18n="tagQianyu">千輿統計</span>
-          </div>
-          <p class="note" id="crowd-note" data-i18n="crowdNote">2026-12-17 至 2026-12-23，各點中心 500 米，7 天去重到達設備數，近似人數，含途經與周邊工作居住人群。不是此刻擁擠度，也不是純通關旅客。</p>
-          <div class="crowd-list" id="crowd-list"></div>
         </div>
 
         <div class="card next-card">
           <strong data-i18n="taxiCard">長者下一步</strong>
           <p class="note" id="family-taxi-line"></p>
           <button type="button" class="btn primary" id="btn-family-taxi" data-i18n="taxiHelp">叫子女幫手叫車</button>
+          <p class="note" data-i18n="waitNote">醫院候診沒有可公開核對的即時來源，這裡不顯示候診分鐘。</p>
+        </div>
+
+        <div class="card data-note" id="data-note">
+          <strong data-i18n="dataNoteTitle">數據口徑說明</strong>
+          <p class="note" data-i18n="dataNoteLive">路線、天氣、關口 3 公里設施數量、各關口地鐵與打車比較、車費估算，來自頁面載入時的高德地圖 JS API 即時查詢，並用本地快取減少重複請求。</p>
+          <p class="note" data-i18n="dataNotePolicy">香港長者醫療券適用範圍，以及同一診療不可與廣東醫保同時疊加，屬公開政策規則，不是地圖即時數據。</p>
           <p class="note" data-i18n="waitNote">醫院候診沒有可公開核對的即時來源，這裡不顯示候診分鐘。</p>
         </div>
       </section>

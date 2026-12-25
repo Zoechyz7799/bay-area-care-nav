@@ -205,13 +205,19 @@
     ],
 
     comparePortIds: ["futian_port", "luohu_port", "szbay_port", "liantang_port", "futian_hsr"],
+    facilityKeywords: [
+      { key: "hospital", keyword: "医院" },
+      { key: "tcm", keyword: "中医" },
+      { key: "pharmacy", keyword: "药房" },
+      { key: "park", keyword: "公园" },
+      { key: "hotel", keyword: "酒店" },
+    ],
 
     sandboxZones: [
       {
         id: "zone_qianhai",
         originId: "szbay_port",
         lnglat: [113.9447, 22.5042],
-        qianyu: { hospital: 170, tcm: 84, pharmacy: 133, park: 53, hotel: 374 },
         lowResistance: 76,
         serviceGap: 90,
         divertBonus: 88,
@@ -233,7 +239,6 @@
         id: "zone_futian",
         originId: "futian_port",
         lnglat: [114.0695, 22.5162],
-        qianyu: { hospital: 298, tcm: 110, pharmacy: 180, park: 51, hotel: 667 },
         lowResistance: 88,
         serviceGap: 70,
         divertBonus: 95,
@@ -255,7 +260,6 @@
         id: "zone_luohu",
         originId: "luohu_port",
         lnglat: [114.1137, 22.5312],
-        qianyu: { hospital: 259, tcm: 63, pharmacy: 159, park: 46, hotel: 929 },
         lowResistance: 85,
         serviceGap: 35,
         divertBonus: 70,
@@ -277,7 +281,6 @@
         id: "zone_liantang",
         originId: "liantang_port",
         lnglat: [114.1568, 22.5562],
-        qianyu: { hospital: 75, tcm: 42, pharmacy: 128, park: 38, hotel: 242 },
         lowResistance: 70,
         serviceGap: 86,
         divertBonus: 72,
@@ -299,7 +302,6 @@
         id: "zone_futian_hsr",
         originId: "futian_hsr",
         lnglat: [114.0579, 22.5387],
-        qianyu: { hospital: 440, tcm: 165, pharmacy: 274, park: 92, hotel: 890 },
         lowResistance: 74,
         serviceGap: 68,
         divertBonus: 80,
@@ -318,31 +320,6 @@
         },
       },
     ],
-
-    qianyuCrowd: {
-      from: "2026-12-17",
-      to: "2026-12-23",
-      radiusM: 500,
-      rows: [
-        { originId: "futian_hsr", wan: "113.5", level: "veryHigh" },
-        { originId: "luohu_port", wan: "52.8", level: "high" },
-        { originId: "futian_port", wan: "50.0", level: "high" },
-        { originId: "liantang_port", wan: "32.1", level: "mid" },
-        { originId: "szbay_port", wan: "16.6", level: "lower" },
-      ],
-    },
-
-    qianyuDrive: {
-      queriedAt: "2026-12-25",
-      hospitalIds: ["smu_szh", "hku_szh", "gd_tcm"],
-      rows: [
-        { originId: "futian_port", trips: { smu_szh: { minutes: 25, km: 24.3 }, hku_szh: { minutes: 16, km: 11.2 }, gd_tcm: { minutes: 100, km: 138.5 } } },
-        { originId: "luohu_port", trips: { smu_szh: { minutes: 31, km: 28.5 }, hku_szh: { minutes: 20, km: 15.7 }, gd_tcm: { minutes: 109, km: 143.7 } } },
-        { originId: "szbay_port", trips: { smu_szh: { minutes: 18, km: 11.6 }, hku_szh: { minutes: 17, km: 10.1 }, gd_tcm: { minutes: 91, km: 124.7 } } },
-        { originId: "liantang_port", trips: { smu_szh: { minutes: 44, km: 32.9 }, hku_szh: { minutes: 33, km: 20.7 }, gd_tcm: { minutes: 125, km: 148.6 } } },
-        { originId: "futian_hsr", trips: { smu_szh: { minutes: 25, km: 21.2 }, hku_szh: { minutes: 14, km: 8.4 }, gd_tcm: { minutes: 103, km: 136.3 } } },
-      ],
-    },
   };
 
   global.APP_DATA = APP_DATA;

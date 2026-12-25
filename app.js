@@ -40,13 +40,21 @@
     rankedZones: [],
     focusZoneId: "zone_qianhai",
     scanByZone: {},
-    qianyuZoneId: "",
     insureLayer: false,
     planning: false,
     planQueued: false,
     preferTop: false,
+    preferEasiestPort: false,
+    preferFast: false,
     trip: null,
     aiText: "",
+    sentenceText: "",
+    lastIntent: null,
+    facilityRows: [],
+    facilityStatusKey: "facilityLoading",
+    facilityLoading: false,
+    portCompareRows: [],
+    portCompareStatusKey: "portCompareLoading",
     compareBefore: null,
     lookupSteps: [],
     pendingLookup: null,
@@ -107,14 +115,17 @@
     document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
       el.setAttribute("placeholder", t(el.getAttribute("data-i18n-placeholder")));
     });
+    document.querySelectorAll("[data-i18n-aria]").forEach((el) => {
+      el.setAttribute("aria-label", t(el.getAttribute("data-i18n-aria")));
+    });
     document.querySelectorAll("#lang-switch button, #elder-lang button").forEach((btn) => {
       btn.classList.toggle("active", btn.getAttribute("data-lang") === state.lang);
     });
-    if ($("ai-chips")) {
-      $("ai-chips").innerHTML = ["chip1", "chip2", "chip3"]
-        .map((k) => '<button type="button" class="ai-chip" data-chip="' + k + '">' + escapeHtml(t(k)) + "</button>")
-        .join("");
-    }
+    const chips = ["chip1", "chip2", "chip3"]
+      .map((k) => '<button type="button" class="ai-chip" data-chip="' + k + '">' + escapeHtml(t(k)) + "</button>")
+      .join("");
+    if ($("ai-chips")) $("ai-chips").innerHTML = chips;
+    if ($("sentence-chips")) $("sentence-chips").innerHTML = chips;
   }
 
   function setMapLang(map) {
@@ -438,6 +449,10 @@
     if (parsed.reachesHospital === false) return true;
     if ((Number(parsed.totalMinutes) || 0) > 90) return true;
     if (resistance && resistance.total > 60) return true;
+    if (state.preferFast) {
+      const drive = currentDrive();
+      if (drive && Number(drive.minutes) && Number(drive.minutes) < Number(parsed.totalMinutes || 0)) return true;
+    }
     return false;
   }
   function tripPath(origin, hospital, parsed, driving) {
@@ -482,7 +497,11 @@
   }
 
   function selectedPayments() {
-    return ["hk_voucher", "gd_medicare"].filter((k) => $("pay-" + k) && $("pay-" + k).checked);
+    const checked = ["hk_voucher", "gd_medicare"].filter((k) => $("pay-" + k) && $("pay-" + k).checked);
+    if (state.payments.indexOf("commercial_direct") !== -1 && checked.indexOf("commercial_direct") === -1) {
+      checked.push("commercial_direct");
+    }
+    return checked;
   }
 
   function resistanceOf(origin, parsed) {
@@ -553,7 +572,6 @@
       .map((o) => '<option value="' + o.id + '">' + escapeHtml(loc(o.name)) + "</option>")
       .join("");
     $("sel-origin").value = state.originId;
-    renderCrowdList();
     ["hk_voucher", "gd_medicare"].forEach((k) => {
       if ($("pay-" + k)) $("pay-" + k).checked = state.payments.indexOf(k) !== -1;
     });
@@ -763,7 +781,8 @@
     const metro = parsed && origin ? E.estimateMetroFare(parsed, origin, hospital) : { amount: "—", approx: true };
     $("elder-metro").textContent = t("metroBtn") + " " + t("yuan") + metro.amount;
     const hot = state.tough || state.returnMode || (parsed && parsed.hasBus) || (resistance && resistance.total > 60) || tripUsesTaxi(parsed, resistance);
-    $("elder-taxi").innerHTML = escapeHtml(t("taxiHelp")) + (hot ? '<span class="easier-tag"> · ' + escapeHtml(t("easier")) + "</span>" : "");
+    const taxiFare = (driving.approx ? t("approx") + " " : "") + t("yuan") + driving.taxiCost;
+    $("elder-taxi").innerHTML = escapeHtml(t("taxiHelpFare", { fare: taxiFare })) + (hot ? '<span class="easier-tag"> · ' + escapeHtml(t("easier")) + "</span>" : "");
     $("elder-taxi").classList.toggle("hot", !!hot);
     renderTripFare();
     if ($("elder-route") && origin && hospital) $("elder-route").textContent = loc(origin.name) + " → " + loc(hospital.name);
@@ -905,12 +924,18 @@
     for (const id of DATA.comparePortIds) {
       const o = originById(id);
       const parsed = o.id === origin.id && state.parsed ? state.parsed : await resolveRoute(o, hospital);
-      portRows.push({ origin: o, parsed, res: resistanceOf(o, parsed) });
+      const driveRes = o.id === origin.id && state.driving ? { drive: state.driving } : await searchDriving(o, hospital);
+      const drive = driveMatches(driveRes.drive, o, hospital) ? driveRes.drive : E.parseDrivingResult(null, o, hospital);
+      const metro = E.estimateMetroFare(parsed, o, hospital);
+      portRows.push({ origin: o, parsed, res: resistanceOf(o, parsed), drive: drive, metro: metro });
     }
     portRows.sort((a, b) => a.res.total - b.res.total);
     state.portRows = portRows;
+    state.portCompareRows = portRows.slice();
+    state.portCompareStatusKey = portRows.length ? "portCompareReady" : "portCompareFailed";
     renderBoard();
     renderDiversion();
+    renderPortCompare();
   }
 
   function routeReachesHospital(parsed, hospital) {
@@ -1013,6 +1038,11 @@
         state.planQueued = true;
       } else {
         state.preferTop = false;
+        if (state.preferEasiestPort && state.portRows[0] && state.portRows[0].origin.id !== origin.id) {
+          state.originId = state.portRows[0].origin.id;
+          state.planQueued = true;
+        }
+        state.preferEasiestPort = false;
       }
       if (state.pendingLookup && !state.planQueued) {
         const hospitalNow = committedHospital();
@@ -1030,10 +1060,11 @@
       }
       renderCompare();
       renderControls();
-      renderQianyuCompare();
-      renderQianyuDrive();
+      renderFacilityCompare();
+      renderPortCompare();
       syncOriginControl();
       renderConclusion();
+      renderSentenceResult();
     } catch (e) {
       plainLog(t("mapTitle"), t("offlineRoute"));
       const parsed = E.fallbackRouteEstimate(origin, hospital);
@@ -1068,8 +1099,9 @@
     renderConclusion();
     renderRouteTarget();
     renderCompare();
-    renderQianyuCompare();
-    renderQianyuDrive();
+    renderFacilityCompare();
+    renderPortCompare();
+    renderSentenceResult();
     renderLookup();
     if ($("taxi-sheet") && !$("taxi-sheet").classList.contains("hidden")) openTaxiSheet();
     if (state.routeStatusKey) $("route-status").textContent = t(state.routeStatusKey);
@@ -1081,22 +1113,37 @@
 
   function applyIntent(text) {
     const intent = E.parseIntent(text, DATA);
+    state.lastIntent = intent;
     const before = snapshotTrip();
     if (intent.originId && before && intent.originId !== before.originId) state.compareBefore = before;
     if (intent.originId) state.originId = intent.originId;
     if (intent.specialty) state.specialty = intent.specialty;
-    if (intent.payments.length) state.payments = intent.payments.filter((p) => p === "hk_voucher" || p === "gd_medicare");
-    if (intent.rain || intent.soreLegs) state.simulateTough = true;
+    if (intent.payments.length) {
+      state.payments = intent.payments.filter((p) => p === "hk_voucher" || p === "gd_medicare" || p === "commercial_direct");
+    }
+    if (intent.rain || intent.soreLegs || intent.lessWalk) state.simulateTough = true;
+    state.preferFast = !!intent.preferFast;
+    state.preferEasiestPort = !!intent.easiestPort;
     const bits = [];
     if (intent.age) bits.push(String(intent.age));
-    if (intent.specialty) bits.push(intent.specialty);
+    if (intent.specialty) bits.push(t({ tcm: "specTcm", chronic: "specChronic", rehab: "specRehab", dental: "specDental", general: "specGeneral" }[intent.specialty]));
+    if (intent.payments.indexOf("hk_voucher") !== -1) bits.push(t("payVoucher"));
+    if (intent.payments.indexOf("gd_medicare") !== -1) bits.push(t("payMedicare"));
+    if (intent.payments.indexOf("commercial_direct") !== -1) bits.push(t("payInsurance"));
     if (intent.noBus) bits.push(t("noBusPref"));
-    if (intent.rain || intent.soreLegs || state.tough) bits.push(t("toughTaxi"));
+    if (intent.rain) bits.push(t("weatherRain"));
+    if (intent.lessWalk || intent.soreLegs) bits.push(t("simRain"));
+    if (intent.easiestPort) bits.push(t("easiestPort"));
     if (intent.originId) bits.push(loc(originById(intent.originId).name));
     state.aiText = t("aiPrefix") + (bits.join(" · ") || text);
-    $("ai-line").textContent = state.aiText;
+    state.sentenceText = text;
+    if ($("ai-line")) $("ai-line").textContent = state.aiText;
+    if ($("ai-input") && $("ai-input").value !== text) $("ai-input").value = text;
+    if ($("sentence-input") && $("sentence-input").value !== text) $("sentence-input").value = text;
+    if ($("sentence-parsed")) $("sentence-parsed").textContent = t("sentenceParsed") + (bits.join(" · ") || text);
+    if ($("sentence-suggest")) $("sentence-suggest").textContent = t("planning");
     const specKey = { tcm: "specTcm", chronic: "specChronic", rehab: "specRehab", dental: "specDental", general: "specGeneral" }[intent.specialty];
-    const payKey = { hk_voucher: "payVoucher", gd_medicare: "payMedicare" };
+    const payKey = { hk_voucher: "payVoucher", gd_medicare: "payMedicare", commercial_direct: "payInsurance" };
     const readDetail = [
       intent.originId ? loc(originById(intent.originId).name) : t("lookupNoPort"),
       specKey ? t(specKey) : "",
@@ -1107,24 +1154,71 @@
     renderLookup();
     state.allowCrossCity = /廣州|广州|廣東省中醫|广东省中医|Guangzhou|Guangdong Provincial/i.test(text);
     state.preferTop = true;
+    const current = hospitalById(state.hospitalId);
+    if (!current || (intent.specialty && (current.specialties || []).indexOf(state.specialty) === -1) || !E.hospitalMatchesPayments(current, state.payments)) {
+      const next = DATA.hospitals.find((h) => (h.specialties || []).indexOf(state.specialty) !== -1 && E.hospitalMatchesPayments(h, state.payments));
+      if (next) state.hospitalId = next.id;
+    }
     renderControls();
     planRoute();
   }
 
-  function startVoice() {
+  function intentBits(intent) {
+    if (!intent) return [];
+    const bits = [];
+    if (intent.age) bits.push(String(intent.age));
+    if (intent.specialty) bits.push(t({ tcm: "specTcm", chronic: "specChronic", rehab: "specRehab", dental: "specDental", general: "specGeneral" }[intent.specialty]));
+    if ((intent.payments || []).indexOf("hk_voucher") !== -1) bits.push(t("payVoucher"));
+    if ((intent.payments || []).indexOf("gd_medicare") !== -1) bits.push(t("payMedicare"));
+    if ((intent.payments || []).indexOf("commercial_direct") !== -1) bits.push(t("payInsurance"));
+    if (intent.noBus) bits.push(t("noBusPref"));
+    if (intent.rain) bits.push(t("weatherRain"));
+    if (intent.lessWalk || intent.soreLegs) bits.push(t("simRain"));
+    if (intent.easiestPort) bits.push(t("easiestPort"));
+    if (intent.originId && originById(intent.originId)) bits.push(loc(originById(intent.originId).name));
+    return bits;
+  }
+
+  function renderSentenceResult() {
+    if (!$("sentence-parsed") || !state.sentenceText) return;
+    const bits = intentBits(state.lastIntent);
+    $("sentence-parsed").textContent = t("sentenceParsed") + (bits.join(" · ") || state.sentenceText);
+    const origin = committedOrigin();
+    const hospital = committedHospital();
+    const parsed = state.trip ? state.trip.parsed : state.parsed;
+    const resistance = state.trip ? state.trip.resistance : state.resistance;
+    const drive = currentDrive();
+    if (!origin || !hospital || !parsed) return;
+    const taxi = tripUsesTaxi(parsed, resistance);
+    const fare = taxi
+      ? (drive.approx ? t("approx") + " " : "") + t("yuan") + drive.taxiCost
+      : t("yuan") + E.estimateMetroFare(parsed, origin, hospital).amount;
+    $("sentence-suggest").textContent =
+      t("sentenceSuggest") +
+      loc(origin.name) +
+      " → " +
+      loc(hospital.name) +
+      " · " +
+      (taxi ? t("conclusionTaxi") : t("conclusionMetro")) +
+      " · " +
+      fare;
+  }
+
+  function startVoice(inputId) {
     const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Rec) {
-      toast(t("aiSpeak"));
+      toast(t("sentenceSpeak"));
       return;
     }
     const rec = new Rec();
     rec.lang = E.speechLang(state.lang);
     rec.onresult = (ev) => {
       const text = ev.results[0][0].transcript;
-      $("ai-input").value = text;
+      const input = $(inputId || "sentence-input") || $("ai-input");
+      if (input) input.value = text;
       applyIntent(text);
     };
-    rec.onerror = () => plainLog(t("aiSpeak"), t("offlineRoute"));
+    rec.onerror = () => plainLog(t("sentenceSpeak"), t("offlineRoute"));
     rec.start();
   }
 
@@ -1199,59 +1293,19 @@
       .join("");
     $("biz-rank").innerHTML = state.rankedZones
       .map((z) => {
-        const q = z.qianyu || {};
-        return '<div class="rank-row' + (z.id === state.focusZoneId ? " active" : "") + '" data-zid="' + z.id + '"><b>#' + z.rank + " " + escapeHtml(loc(z.name)) + '</b><div><span class="tag demo">' + t("tagDemo") + "</span> " + z.score + '</div><div class="note"><span class="tag qianyu">' + t("tagQianyu") + "</span> " + t("hospitalsK") + " " + q.hospital + " · " + t("tcmK") + " " + q.tcm + "</div></div>";
+        return '<div class="rank-row' + (z.id === state.focusZoneId ? " active" : "") + '" data-zid="' + z.id + '"><b>#' + z.rank + " " + escapeHtml(loc(z.name)) + '</b><div><span class="tag demo">' + t("tagDemo") + "</span> " + z.score + "</div></div>";
       })
       .join("");
     $("insight-cards").innerHTML = state.rankedZones
       .slice(0, 3)
       .map((z) => {
         const d = z.diagnosis;
-        const q = z.qianyu || {};
-        const stockNote = t("hospitalsK") + " " + q.hospital + " · " + t("tcmK") + " " + q.tcm;
-        return '<article class="card"><div class="note"><span class="tag demo">' + t("tagDemo") + "</span> " + escapeHtml(loc(d.label)) + "</div><b>" + escapeHtml(loc(z.name)) + "</b><p>" + escapeHtml(loc(d.text)) + "</p><p class='note'><span class='tag qianyu'>" + t("tagQianyu") + "</span> " + t("qianyuScope") + " · " + escapeHtml(stockNote) + "</p><p class='note'>" + t("hkGap") + "：" + escapeHtml(loc(d.hkGap)) + "</p></article>";
+        return '<article class="card"><div class="note"><span class="tag demo">' + t("tagDemo") + "</span> " + escapeHtml(loc(d.label)) + "</div><b>" + escapeHtml(loc(z.name)) + "</b><p>" + escapeHtml(loc(d.text)) + "</p><p class='note'>" + t("hkGap") + "：" + escapeHtml(loc(d.hkGap)) + "</p></article>";
       })
       .join("");
     renderChart();
     drawSandbox();
-    renderQianyuCompare();
-    renderScan(state.qianyuZoneId || state.focusZoneId);
-  }
-
-  function crowdOf(originId) {
-    const pack = DATA.qianyuCrowd;
-    if (!pack) return null;
-    return (pack.rows || []).find((row) => row.originId === originId) || null;
-  }
-
-  function crowdLevelText(level) {
-    return { veryHigh: t("crowdVeryHigh"), high: t("crowdHigh"), mid: t("crowdMid"), lower: t("crowdLower") }[level] || level;
-  }
-
-  function crowdText(crowd) {
-    return t("crowdApprox") + crowd.wan + t("crowdWan") + " · " + crowdLevelText(crowd.level);
-  }
-
-  function renderCrowdList() {
-    const list = $("crowd-list");
-    const pack = DATA.qianyuCrowd;
-    if (!list || !pack) return;
-    list.innerHTML = pack.rows
-      .map((row) => {
-        return '<div class="crowd-row' + (row.originId === state.originId ? " active" : "") + '" data-crowd="' + row.originId + '"><span>' + escapeHtml(crowdPortName(row.originId)) + '</span><span class="crowd-val"><span class="tag qianyu">' + t("tagQianyu") + "</span> " + escapeHtml(crowdText(row)) + "</span></div>";
-      })
-      .join("");
-  }
-
-  function crowdPortName(originId) {
-    const names = {
-      futian_hsr: { "zh-HK": "福田高鐵站", "zh-CN": "福田高铁站", en: "Futian HSR" },
-      luohu_port: { "zh-HK": "羅湖口岸", "zh-CN": "罗湖口岸", en: "Luohu Port" },
-      futian_port: { "zh-HK": "福田口岸", "zh-CN": "福田口岸", en: "Futian Port" },
-      liantang_port: { "zh-HK": "蓮塘口岸", "zh-CN": "莲塘口岸", en: "Liantang Port" },
-      szbay_port: { "zh-HK": "深圳灣口岸", "zh-CN": "深圳湾口岸", en: "Shenzhen Bay Port" },
-    };
-    return names[originId] ? loc(names[originId]) : drivePortName(originId);
+    renderScan(state.focusZoneId);
   }
 
   function drivePortName(originId) {
@@ -1261,73 +1315,108 @@
     return name.replace(/北廣場|北广场| north plaza/i, "").trim() || name;
   }
 
-  function driveCell(trip) {
-    if (!trip) return "—";
-    return t("qianyuDriveApprox") + trip.minutes + t("minutesLong") + " / " + trip.km + t("kmUnit");
+  function countText(value) {
+    return value == null || value === "" ? "—" : String(value);
   }
 
-  function fillDriveTable(tableId) {
-    const table = $(tableId);
-    const pack = DATA.qianyuDrive;
-    if (!table || !pack) return;
-    const hospitals = pack.hospitalIds.map((id) => DATA.hospitals.find((h) => h.id === id)).filter(Boolean);
-    const head = "<thead><tr><th>" + t("originLabel") + "</th>" + hospitals.map((h) => "<th>" + escapeHtml(loc(h.name)) + "</th>").join("") + "</tr></thead>";
-    const body = pack.rows
-      .map((row) => {
-        const active = row.originId === ((state.trip && state.trip.originId) || state.originId);
-        return "<tr class=\"" + (active ? "active" : "") + "\" data-origin=\"" + row.originId + "\"><td>" + escapeHtml(drivePortName(row.originId)) + "</td>" + pack.hospitalIds.map((hid) => "<td>" + escapeHtml(driveCell(row.trips[hid])) + "</td>").join("") + "</tr>";
-      })
-      .join("");
-    table.innerHTML = head + "<tbody>" + body + "</tbody>";
-  }
-
-  function renderQianyuDrive() {
-    fillDriveTable("qianyu-drive-family");
-    fillDriveTable("qianyu-drive-biz");
-  }
-
-  function qianyuOf(zone) {
-    return (zone && zone.qianyu) || { hospital: "—", tcm: "—", pharmacy: "—", park: "—", hotel: "—" };
-  }
-
-  function renderQianyuCompare() {
-    const table = $("qianyu-compare");
+  function renderFacilityCompare() {
+    const table = $("facility-compare");
     if (!table) return;
     const head = "<thead><tr><th>" + t("originLabel") + "</th><th>" + t("hospitalsK") + "</th><th>" + t("tcmK") + "</th><th>" + t("pharmacy") + "</th><th>" + t("park") + "</th><th>" + t("hotel") + "</th></tr></thead>";
-    const body = DATA.sandboxZones
-      .map((z) => {
-        const q = qianyuOf(z);
-        const active = z.originId === ((state.trip && state.trip.originId) || state.originId);
-        return '<tr class="' + (active ? "active" : "") + '" data-zid="' + z.id + '"><td>' + escapeHtml(drivePortName(z.originId)) + "</td><td>" + q.hospital + "</td><td>" + q.tcm + "</td><td>" + q.pharmacy + "</td><td>" + q.park + "</td><td>" + q.hotel + "</td></tr>";
+    const rows = state.facilityRows.length
+      ? state.facilityRows
+      : DATA.comparePortIds.map((id) => ({ originId: id }));
+    const body = rows
+      .map((row) => {
+        const active = row.originId === ((state.trip && state.trip.originId) || state.originId);
+        return (
+          '<tr class="' + (active ? "active" : "") + '" data-origin="' + row.originId + '"><td>' + escapeHtml(drivePortName(row.originId)) + "</td><td>" +
+          countText(row.hospital) + "</td><td>" + countText(row.tcm) + "</td><td>" + countText(row.pharmacy) + "</td><td>" + countText(row.park) + "</td><td>" + countText(row.hotel) + "</td></tr>"
+        );
       })
       .join("");
     table.innerHTML = head + "<tbody>" + body + "</tbody>";
+    if ($("facility-status")) $("facility-status").textContent = t(state.facilityStatusKey || "facilityLoading");
+  }
+
+  function renderPortCompare() {
+    const table = $("port-compare");
+    if (!table) return;
+    const hospital = committedHospital();
+    if ($("port-compare-target") && hospital) {
+      $("port-compare-target").textContent = loc(hospital.name);
+    }
+    const rows = (state.portCompareRows.length ? state.portCompareRows : state.portRows).slice().sort((a, b) => {
+      return DATA.comparePortIds.indexOf(a.origin.id) - DATA.comparePortIds.indexOf(b.origin.id);
+    });
+    const easiestId = (state.portRows[0] && state.portRows[0].origin.id) || "";
+    const head =
+      "<thead><tr><th>" + t("originLabel") + "</th><th>" + t("timeLabel") + "</th><th>" + t("metroFare") + "</th><th>" + t("walkLabel") + "</th><th>" + t("transferLabel") + "</th><th>" + t("taxiFare") + "</th></tr></thead>";
+    const body = rows
+      .map((row) => {
+        const active = row.origin.id === ((state.trip && state.trip.originId) || state.originId);
+        const metroMin = row.parsed && row.parsed.totalMinutes != null ? row.parsed.totalMinutes + t("minutes") : "—";
+        const metroFare = row.metro && row.metro.amount != null ? t("yuan") + row.metro.amount : "—";
+        const walk = row.parsed && row.parsed.walkMeters != null ? row.parsed.walkMeters + t("meters") : "—";
+        const transfers = row.parsed ? String(row.parsed.transferCount || 0) + t("timesUnit") : "—";
+        const taxi = row.drive && row.drive.taxiCost != null ? (row.drive.approx ? t("approx") + " " : "") + t("yuan") + row.drive.taxiCost : "—";
+        const badge = row.origin.id === easiestId ? '<span class="easiest-badge">' + escapeHtml(t("easiestPort")) + "</span>" : "";
+        return (
+          '<tr class="' + (active ? "active" : "") + '"><td>' + escapeHtml(drivePortName(row.origin.id)) + badge + "</td><td>" +
+          escapeHtml(metroMin) + "</td><td>" + escapeHtml(metroFare) + "</td><td>" + escapeHtml(walk) + "</td><td>" +
+          escapeHtml(transfers) + "</td><td>" + escapeHtml(taxi) + "</td></tr>"
+        );
+      })
+      .join("");
+    table.innerHTML = head + "<tbody>" + body + "</tbody>";
+    if ($("port-compare-status")) $("port-compare-status").textContent = t(state.portCompareStatusKey || "portCompareLoading");
+  }
+
+  async function loadFacilityCounts() {
+    if (state.facilityLoading) return;
+    state.facilityLoading = true;
+    state.facilityStatusKey = "facilityLoading";
+    renderFacilityCompare();
+    const rows = [];
+    try {
+      for (const id of DATA.comparePortIds) {
+        const origin = originById(id);
+        const row = { originId: id, hospital: null, tcm: null, pharmacy: null, park: null, hotel: null };
+        if (state.amapReady && origin) {
+          for (const item of DATA.facilityKeywords || []) {
+            const result = await searchNear(item.keyword, origin.lnglat, 3000, origin.city);
+            row[item.key] = result.status === "complete" || result.status === "no_data" ? result.count || 0 : null;
+          }
+        }
+        rows.push(row);
+        state.facilityRows = rows.slice();
+        renderFacilityCompare();
+      }
+      const any = rows.some((row) => row.hospital != null || row.tcm != null);
+      state.facilityStatusKey = any ? "facilityReady" : "facilityFailed";
+    } catch (e) {
+      state.facilityStatusKey = "facilityFailed";
+    }
+    state.facilityLoading = false;
+    renderFacilityCompare();
   }
 
   function renderScan(zoneId) {
     if (!$("scan-kpis")) return;
     const zone = DATA.sandboxZones.find((z) => z.id === zoneId);
     if (!zone) return;
-    const q = qianyuOf(zone);
-    const items = [
-      [t("hospitalsK"), q.hospital],
-      [t("tcmK"), q.tcm],
-      [t("pharmacy"), q.pharmacy],
-      [t("park"), q.park],
-      [t("hotel"), q.hotel],
-    ];
-    $("scan-kpis").innerHTML = items.map((it) => "<div><b>" + it[1] + "</b><span>" + it[0] + "</span></div>").join("");
     const d = zone.diagnosis;
     const banner = $("scan-banner");
-    banner.className = "scan-banner " + (d.ocean === "red" ? "red" : d.ocean === "blue" ? "blue" : "teal");
-    banner.textContent = t("tagDemo") + " · " + loc(d.label) + "：" + loc(d.text);
-    banner.classList.remove("hidden");
-    $("scan-hint").textContent = loc(zone.name) + " · " + t("tagQianyu") + " · " + t("qianyuScope") + " · " + t("hospitalsK") + " " + q.hospital + " · " + t("tcmK") + " " + q.tcm + " · " + t("pharmacy") + " " + q.pharmacy + " · " + t("park") + " " + q.park + " · " + t("hotel") + " " + q.hotel;
+    if (banner && d) {
+      banner.className = "scan-banner " + (d.ocean === "red" ? "red" : d.ocean === "blue" ? "blue" : "teal");
+      banner.textContent = t("tagDemo") + " · " + loc(d.label) + "：" + loc(d.text);
+      banner.classList.remove("hidden");
+    }
+    if ($("scan-hint")) $("scan-hint").textContent = loc(zone.name) + " · " + t("tagSearch") + " · " + t("facilityScope");
   }
 
   function focusZone(id) {
     state.focusZoneId = id;
-    state.qianyuZoneId = id;
     renderBiz();
   }
 
@@ -1396,8 +1485,22 @@
       $("ai-input").value = t(btn.getAttribute("data-chip"));
       applyIntent($("ai-input").value);
     });
+    on("sentence-chips", "click", (ev) => {
+      const btn = ev.target.closest("[data-chip]");
+      if (!btn) return;
+      $("sentence-input").value = t(btn.getAttribute("data-chip"));
+      applyIntent($("sentence-input").value);
+    });
     on("btn-ai", "click", () => applyIntent($("ai-input").value));
-    on("btn-voice", "click", startVoice);
+    on("btn-sentence-go", "click", () => applyIntent($("sentence-input").value));
+    on("sentence-input", "keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        applyIntent($("sentence-input").value);
+      }
+    });
+    on("btn-voice", "click", () => startVoice("ai-input"));
+    on("btn-sentence-voice", "click", () => startVoice("sentence-input"));
     on("tog-rain", "change", () => {
       state.simulateTough = $("tog-rain").checked;
       refreshTough();
@@ -1422,7 +1525,7 @@
     });
     ["hk_voucher", "gd_medicare"].forEach((k) => {
       on("pay-" + k, "change", () => {
-        state.payments = selectedPayments();
+        state.payments = ["hk_voucher", "gd_medicare"].filter((k) => $("pay-" + k) && $("pay-" + k).checked);
         const current = hospitalById(state.hospitalId);
         if (!current || !E.hospitalMatchesPayments(current, state.payments)) {
           const next = DATA.hospitals.find((h) => (h.specialties || []).indexOf(state.specialty) !== -1 && E.hospitalMatchesPayments(h, state.payments));
@@ -1510,8 +1613,8 @@
     bind();
     renderControls();
     renderLookup();
-    renderQianyuCompare();
-    renderQianyuDrive();
+    renderFacilityCompare();
+    renderPortCompare();
     const ready = await new Promise((resolve) => {
       if (window.AMap && window.AMap.Map) return resolve(true);
       let n = 0;
@@ -1528,9 +1631,10 @@
     });
     if (ready) initRouteMap();
     await loadWeather();
-    renderQianyuCompare();
-    renderQianyuDrive();
+    renderFacilityCompare();
+    renderPortCompare();
     await planRoute();
+    loadFacilityCounts();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);

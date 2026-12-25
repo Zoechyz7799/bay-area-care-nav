@@ -4,7 +4,7 @@
 (function (global) {
   "use strict";
 
-  const CACHE_PREFIX = "baycare.amap.v9.";
+  const CACHE_PREFIX = "baycare.amap.v10.";
   const GAP_MS = 250;
   let chain = Promise.resolve();
   let lastCallAt = 0;
@@ -218,14 +218,53 @@
     const m = String(name || "").match(/(\d+)\s*[号號][线線]/);
     return m ? m[1] : "";
   }
-  function lineDirection(line) {
-    const name = String((line && line.name) || "");
-    const m = name.match(/[\(（]([^)）]+)[\)）]/);
-    if (!m) return "";
-    const parts = m[1].split(/--|—|－|-/);
-    return (parts.length >= 2 ? parts[parts.length - 1] : m[1]).replace(/方向$/, "").trim();
+  function parenGroups(name) {
+    const groups = [];
+    const re = /[\(（]([^)）]+)[\)）]/g;
+    let m;
+    while ((m = re.exec(String(name || "")))) groups.push(m[1].trim());
+    return groups;
   }
-  function lineMeta(line) {
+  function isLineAlias(text) {
+    const s = String(text || "").replace(/方向$/, "").trim();
+    if (!s) return true;
+    if (/--|—|－/.test(s)) return false;
+    if (/[线線]$/.test(s)) return true;
+    return /^(龙华|龍華|罗宝|羅寶|蛇口|环中|環中)$/.test(s);
+  }
+  function terminalFromPair(text) {
+    const raw = String(text || "").trim();
+    if (!/--|—|－/.test(raw) && raw.indexOf("-") === -1) return "";
+    const parts = raw.split(/--|—|－|-/);
+    if (parts.length < 2) return "";
+    const dest = parts[parts.length - 1].replace(/方向$/, "").trim();
+    if (!dest || isLineAlias(dest)) return "";
+    return dest;
+  }
+  function stopName(stop) {
+    if (!stop) return "";
+    if (typeof stop === "string") return stop.trim();
+    return String(stop.name || "").trim();
+  }
+  function lineDirection(line, transit) {
+    const name = String((line && line.name) || "");
+    const groups = parenGroups(name);
+    for (let i = 0; i < groups.length; i++) {
+      const dest = terminalFromPair(groups[i]);
+      if (dest) return dest;
+    }
+    const arrival =
+      stopName(transit && (transit.arrival_stop || transit.off_station)) ||
+      stopName(line && (line.arrival_stop || line.end_stop));
+    if (arrival && !isLineAlias(arrival)) return arrival.replace(/方向$/, "").trim();
+    return "";
+  }
+  function safeDirection(direction) {
+    const dest = String(direction || "").replace(/方向$/, "").trim();
+    if (!dest || isLineAlias(dest)) return "";
+    return dest;
+  }
+  function lineMeta(line, transit) {
     const name = (line && line.name) || "";
     const num = parseLineNumber(name);
     const subway = lineIsSubway(line || {});
@@ -238,13 +277,13 @@
       label: num ? num + "號線" : subway ? "地鐵" : "公交",
       labelCN: num ? num + "号线" : subway ? "地铁" : "公交",
       labelEN: num ? "Line " + num : subway ? "Metro" : "Bus",
-      direction: lineDirection(line || {}),
+      direction: safeDirection(lineDirection(line || {}, transit)),
     };
   }
 
   function toHK(text) {
     const map = {
-      号: "號", 线: "線", 铁: "鐵", 东: "東", 龙: "龍", 华: "華", 会: "會", 车: "車", 门: "門",
+      号: "號", 线: "線", 铁: "鐵", 东: "東", 龙: "龍", 华: "華", 会: "會", 车: "車", 门: "門", 机: "機",
       广: "廣", 医: "醫", 湾: "灣", 罗: "羅", 宝: "寶", 侨: "僑", 学: "學", 国: "國", 际: "際",
       阳: "陽", 园: "園", 场: "場", 乡: "鄉", 区: "區", 纪: "紀", 与: "與", 为: "為", 后: "後",
       发: "發", 云: "雲", 电: "電", 体: "體", 点: "點", 头: "頭", 业: "業", 务: "務", 开: "開",
@@ -344,7 +383,7 @@
       const transit = seg.transit;
       if (transit && transit.lines && transit.lines.length) {
         transitRides += 1;
-        const meta = lineMeta(transit.lines[0]);
+        const meta = lineMeta(transit.lines[0], transit);
         const onName = (transit.on_station && transit.on_station.name) || "";
         const offName = (transit.off_station && transit.off_station.name) || "";
         const via = transit.via_num != null ? Number(transit.via_num) + 1 : "";
@@ -503,15 +542,15 @@
       const stops = seg.rideStops !== "" && seg.rideStops != null ? seg.rideStops : "";
       let action;
       const lineLabel = lang === "en" ? line.labelEN || line.label : lang === "zh-CN" ? line.labelCN || line.label : line.label;
-      const direction = lang === "zh-HK" ? toHK(line.direction) : line.direction;
+      const direction = safeDirection(lang === "zh-HK" ? toHK(line.direction) : line.direction);
       const offShow = lang === "zh-HK" ? toHK(off) : off;
       const exitShow = lang === "zh-HK" ? toHK(exit) : exit;
       if (lang === "en") {
-        action = (lineLabel || "Metro") + (stops !== "" ? " · " + stops + " stops" : "");
+        action = (lineLabel || "Metro") + (direction ? " toward " + direction : "") + (stops !== "" ? " · " + stops + " stops" : "");
       } else if (lang === "zh-CN") {
-        action = (lineLabel || "地铁") + (direction ? " 往" + direction : "") + (stops !== "" ? " · 坐 " + stops + " 站" : "");
+        action = (lineLabel || "地铁") + (direction ? " 往" + direction + "方向" : "") + (stops !== "" ? " · 坐 " + stops + " 站" : "");
       } else {
-        action = (lineLabel || "地鐵") + (direction ? " 往" + direction : "") + (stops !== "" ? " · 坐 " + stops + " 站" : "");
+        action = (lineLabel || "地鐵") + (direction ? " 往" + direction + "方向" : "") + (stops !== "" ? " · 坐 " + stops + " 站" : "");
       }
       const landmark = "[" + (offShow || (lang === "zh-CN" ? "下车" : "落車")) + (exitShow ? " " + exitShow : "") + "]";
       cards.push({
@@ -634,20 +673,38 @@
 
   function parseIntent(text, data) {
     const raw = String(text || "");
-    const q = raw.toLowerCase();
-    const out = { age: null, soreLegs: false, noBus: false, specialty: "", payments: [], rain: false, originId: "", hospitalHint: "" };
+    const out = {
+      age: null,
+      soreLegs: false,
+      noBus: false,
+      specialty: "",
+      payments: [],
+      rain: false,
+      originId: "",
+      hospitalHint: "",
+      lessWalk: false,
+      easiestPort: false,
+      preferFast: false,
+    };
     const age = raw.match(/(\d{2})\s*(歲|岁|years?|yo)?/i);
     if (age) out.age = Number(age[1]);
-      if (/腳|脚|腿|行得耐|走不远|走不遠|sore|legs?/i.test(raw)) out.soreLegs = true;
+    if (/腳|脚|腿|行得耐|走不远|走不遠|少行|少走|唔行得耐|sore|legs?|less walk/i.test(raw)) {
+      out.soreLegs = true;
+      out.lessWalk = true;
+    }
+    if (/最省力|少走路|少行路|easier port|less walking/i.test(raw)) out.lessWalk = true;
+    if (/最省力關口|最省力口岸|最省力关口|easiest port/i.test(raw)) out.easiestPort = true;
+    if (/快啲|快點|快点|快些|faster|想快/i.test(raw)) out.preferFast = true;
     if (/巴士|公交|bus|唔想搭|不想坐|no bus|不搭/i.test(raw)) out.noBus = true;
-    if (/落雨|下雨|暴雨|rain/i.test(raw)) out.rain = true;
+    if (/落雨|落大雨|下雨|暴雨|大雨|rain/i.test(raw)) out.rain = true;
     if (/中醫|中医|tcm/i.test(raw)) out.specialty = "tcm";
     else if (/高血壓|高血压|糖尿|慢病|覆診|复诊|chronic|hypertension|diabetes|follow-up/i.test(raw)) out.specialty = "chronic";
     else if (/骨科|康復|康复|rehab|ortho/i.test(raw)) out.specialty = "rehab";
     else if (/牙|dental/i.test(raw)) out.specialty = "dental";
+    else if (/全科|general/i.test(raw)) out.specialty = "general";
     if (/醫療券|医疗券|voucher/i.test(raw)) out.payments.push("hk_voucher");
     if (/廣東醫保|广东医保|medicare/i.test(raw)) out.payments.push("gd_medicare");
-    if (/商保|保險|保险|insurance|直付/i.test(raw)) out.payments.push("commercial_direct");
+    if (/商保|保險直付|保险直付|直付|insurance|direct billing/i.test(raw)) out.payments.push("commercial_direct");
     (data.origins || []).forEach((o) => {
       const names = [o.name["zh-HK"], o.name["zh-CN"], o.name.en, o.id];
       if (names.some((n) => n && raw.indexOf(n) !== -1)) out.originId = o.id;
@@ -684,6 +741,8 @@
     fallbackRouteEstimate,
     hospitalMatchesPayments,
     parseIntent,
+    lineDirection,
+    safeDirection,
     speechLang,
     walkMinutes,
     stripCompass,
