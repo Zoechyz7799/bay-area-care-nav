@@ -137,7 +137,11 @@ main { padding: 18px 16px 36px; max-width: 1120px; margin: 0 auto; }
 .checkin-card .map-head strong { margin-bottom: 0; }
 .checkin-status { font-weight: 800; line-height: 1.45; margin: 8px 0 4px; }
 .place-confirm { margin-top: 10px; background: #f4f8f6; border-radius: 14px; padding: 12px; }
-.place-confirm .map-head { margin-bottom: 4px; }
+.place-confirm summary { cursor: pointer; font-weight: 800; list-style: none; }
+.place-confirm summary::-webkit-details-marker { display: none; }
+.place-confirm summary::before { content: "▸ "; color: var(--brand-deep); }
+.place-confirm[open] summary::before { content: "▾ "; }
+.place-confirm .map-head { margin: 8px 0 4px; }
 .place-confirm .note { margin: 4px 0 0; }
 .place-confirm .checkin-status { margin: 8px 0 0; font-size: 15px; }
 .amap-marker-label { border: 0; background: #fff; color: #0b4f4d; font-weight: 800; padding: 2px 6px; border-radius: 8px; }
