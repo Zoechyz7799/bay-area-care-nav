@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>灣區康行：大灣區跨境慢病與中醫就醫智能護航</title>
+    <script>
+      window._AMapSecurityConfig = { securityJsCode: "f6ba3476b70648f0d3aa5fec61297ea8" };
+    </script>
+    <script src="https://webapi.amap.com/maps?v=2.0&key=353b05081908cb5290dbea4bc90044ff&plugin=AMap.Transfer,AMap.Walking,AMap.Driving,AMap.PlaceSearch,AMap.Weather"></script>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">康</div>
+        <div>
+          <div class="brand-title" data-i18n="brand">《灣區康行》</div>
+          <div class="brand-sub" data-i18n="brandSub">跨境就醫同行</div>
+        </div>
+      </div>
+      <div class="seg" id="role-seg">
+        <button type="button" class="seg-btn active" data-role="family" data-i18n="roleFamily">家人網頁</button>
+        <button type="button" class="seg-btn" data-role="elder" data-i18n="roleElder">長者手機</button>
+      </div>
+      <div class="top-right">
+        <div class="lang-switch" id="lang-switch">
+          <button type="button" data-lang="zh-HK" class="active">繁</button>
+          <button type="button" data-lang="zh-CN">简</button>
+          <button type="button" data-lang="en">EN</button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section id="role-family" class="role-pane">
+        <div class="hero card">
+          <div>
+            <p class="eyebrow" data-i18n="familyEyebrow">家人決定</p>
+            <h1 data-i18n="familyTitle">幾分鐘內定好關口、醫院和下一步</h1>
+            <p class="note" data-i18n="familyLead">香港長者從內地關口過關後出發。下面先給結論，再列出依據。</p>
+          </div>
+          <button type="button" class="btn primary" id="btn-preview-elder" data-i18n="previewElder">打開長者手機</button>
+        </div>
+
+        <section class="card conclusion" id="conclusion-card">
+          <p class="eyebrow" data-i18n="conclusionEyebrow">這次建議</p>
+          <h2 id="conclusion-title">正在整理這次建議…</h2>
+          <div class="conclusion-grid">
+            <div><span data-i18n="conclusionPort">關口</span><b id="conclusion-port">—</b></div>
+            <div><span data-i18n="conclusionHospital">醫院</span><b id="conclusion-hospital">—</b></div>
+            <div><span data-i18n="conclusionMode">走法</span><b id="conclusion-mode">—</b></div>
+            <div><span data-i18n="conclusionFare">車費</span><b id="conclusion-fare">—</b></div>
+          </div>
+          <p class="why" id="conclusion-why"></p>
+          <p class="note" id="conclusion-next"></p>
+        </section>
+
+        <div id="compliance-banner" class="compliance hidden" data-i18n="compliance"></div>
+        <div id="diversion-banner" class="diversion hidden">
+          <span data-i18n="diversion"></span>
+          <button type="button" class="btn primary" id="btn-divert" data-i18n="diversionBtn">改用較省力關口</button>
+        </div>
+
+        <div class="family-grid">
+          <aside class="card controls">
+            <p class="eyebrow" data-i18n="chooseTitle">家人可改</p>
+            <label class="lbl" data-i18n="originLabel">出發關口（內地側）</label>
+            <select id="sel-origin"></select>
+            <div class="lbl" data-i18n="specialtyLabel">這次看什麼</div>
+            <div class="spec-row" id="spec-row">
+              <button type="button" data-spec="tcm" class="chip active" data-i18n="specTcm">中醫</button>
+              <button type="button" data-spec="chronic" class="chip" data-i18n="specChronic">慢病覆診</button>
+              <button type="button" data-spec="rehab" class="chip" data-i18n="specRehab">骨科康復</button>
+              <button type="button" data-spec="dental" class="chip" data-i18n="specDental">牙科</button>
+              <button type="button" data-spec="general" class="chip" data-i18n="specGeneral">全科</button>
+            </div>
+            <div class="lbl" id="hospital-pick-label" data-i18n="hospitalPick">醫院</div>
+            <div id="hospital-list"></div>
+            <div class="lbl" data-i18n="payLabel">支付</div>
+            <label class="check"><input type="checkbox" id="pay-hk_voucher" /> <span data-i18n="payVoucher">香港長者醫療券</span></label>
+            <label class="check"><input type="checkbox" id="pay-gd_medicare" /> <span data-i18n="payMedicare">廣東醫保</span></label>
+            <label class="check"><input type="checkbox" id="tog-rain" /> <span data-i18n="simRain">腳痛或落雨，優先少走路</span></label>
+            <button type="button" class="btn ghost wfull" id="btn-replan" data-i18n="replan">重新整理建議</button>
+            <details class="ask">
+              <summary data-i18n="askSummary">用一句話說明需求</summary>
+              <div class="ai-bar">
+                <input id="ai-input" data-i18n-placeholder="aiPlaceholder" placeholder="例如年齡、腳痛、醫療券、口岸" />
+                <button type="button" class="btn ghost" id="btn-voice" data-i18n="aiSpeak">語音</button>
+                <button type="button" class="btn primary" id="btn-ai" data-i18n="aiPlan">按這句話更新</button>
+              </div>
+              <div class="chip-row" id="ai-chips"></div>
+              <p class="lookup-note hidden" id="lookup-note"></p>
+              <ol class="lookup-steps" id="lookup-steps"></ol>
+              <p class="ai-line" id="ai-line"></p>
+            </details>
+          </aside>
+
+          <div>
+            <div class="card map-card">
+              <div class="map-head">
+                <strong data-i18n="evidenceRoute">依據一：這次路線和天氣</strong>
+                <span class="tag live" data-i18n="tagLive">高德即時</span>
+              </div>
+              <p class="note"><span id="route-target"></span> <span id="route-status"></span></p>
+              <div class="map-wrap">
+                <div id="map-route" class="map-box"></div>
+              </div>
+              <div class="trip-facts" id="weather-card">
+                <div>
+                  <div class="note"><span class="tag live" data-i18n="tagLive">高德即時</span> <span data-i18n="weatherTitle">實時天氣</span></div>
+                  <div id="weather-text">—</div>
+                </div>
+                <div>
+                  <div class="note" data-i18n="metroVsTaxi">地鐵和打車</div>
+                  <div id="fare-text">—</div>
+                </div>
+              </div>
+              <p class="note"><span class="tag live" data-i18n="tagLive">高德即時</span> <span data-i18n="amenityExamples">醫院附近幾個例子，不是完整數量</span></p>
+              <div id="poi-chips" class="chip-row"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" id="qianyu-facility-card">
+          <div class="map-head">
+            <strong data-i18n="qianyuCompareTitle">依據二：關口附近有什麼</strong>
+            <span class="tag qianyu" data-i18n="tagQianyu">千輿統計</span>
+          </div>
+          <p class="note" data-i18n="qianyuScope">內地側 3 公里</p>
+          <p class="note" data-i18n="qianyuDef">醫院含專科門診，中醫按名稱識別，酒店含旅館和部分公寓。</p>
+          <p class="note" data-i18n="qianyuNotLive">這是設施統計，不是海關實時人數，也不是醫院候診時間。</p>
+          <div class="qianyu-table-wrap">
+            <table class="qianyu-table" id="qianyu-compare"></table>
+          </div>
+        </div>
+
+        <div class="card" id="qianyu-drive-card">
+          <div class="map-head">
+            <strong data-i18n="qianyuDriveTitle">依據三：關口到醫院要開多久</strong>
+            <span class="tag qianyu" data-i18n="tagQianyu">千輿統計</span>
+          </div>
+          <p class="note" data-i18n="qianyuDriveMeta">查詢時間 2026-12-25 · 高德速度最快策略 · 含當時路況 · 時間為約數</p>
+          <p class="note" data-i18n="qianyuDriveLiveNote">這張表不改上面的即時路線、車費和時間。</p>
+          <div class="qianyu-table-wrap">
+            <table class="qianyu-table qianyu-drive" id="qianyu-drive-family"></table>
+          </div>
+          <p class="note" data-i18n="qianyuDriveTollSmu">福田口岸到南醫大約有 9 元高速費。</p>
+          <p class="note" data-i18n="qianyuDriveTollGz">跨廣州路線高速通行費約 100 到 125 元。</p>
+        </div>
+
+        <div class="card" id="qianyu-crowd-card">
+          <div class="map-head">
+            <strong data-i18n="crowdTitle">依據四：關口附近一週有多少人到達</strong>
+            <span class="tag qianyu" data-i18n="tagQianyu">千輿統計</span>
+          </div>
+          <p class="note" id="crowd-note" data-i18n="crowdNote">2026-12-17 至 2026-12-23，各點中心 500 米，7 天去重到達設備數，近似人數，含途經與周邊工作居住人群。不是此刻擁擠度，也不是純通關旅客。</p>
+          <div class="crowd-list" id="crowd-list"></div>
+        </div>
+
+        <div class="card next-card">
+          <strong data-i18n="taxiCard">長者下一步</strong>
+          <p class="note" id="family-taxi-line"></p>
+          <button type="button" class="btn primary" id="btn-family-taxi" data-i18n="taxiHelp">叫子女幫手叫車</button>
+          <p class="note" data-i18n="waitNote">醫院候診沒有可公開核對的即時來源，這裡不顯示候診分鐘。</p>
+        </div>
+      </section>
+
+      <section id="role-elder" class="role-pane hidden">
+        <div class="elder-layout">
+          <div class="iphone" id="elder-phone">
+            <div class="phone-notch" aria-hidden="true"></div>
+            <div class="iphone-top">
+              <span id="elder-progress">第 1/1 步</span>
+              <span class="lang-mini" id="elder-lang">
+                <button type="button" data-lang="zh-HK">繁</button>
+                <button type="button" data-lang="zh-CN">简</button>
+                <button type="button" data-lang="en">EN</button>
+              </span>
+            </div>
+            <p class="phone-dest" id="elder-dest">—</p>
+            <p class="phone-route note" id="elder-route">—</p>
+            <div class="phone-map-wrap">
+              <div id="map-phone" class="phone-map"></div>
+            </div>
+            <div class="phone-fare" id="elder-fare">—</div>
+            <div class="step-card" id="elder-step-card">
+              <div class="rain-chip hidden" id="elder-rain" data-i18n="rainChip">落雨，慢慢行</div>
+              <div class="step-arrow" id="elder-arrow">⬆️</div>
+              <div class="step-action" id="elder-action">—</div>
+              <div class="step-land" id="elder-land">—</div>
+              <p class="note" id="elder-sign"></p>
+            </div>
+            <div class="elder-nav">
+              <button type="button" class="btn ghost" id="elder-prev" data-i18n="prev">上一步</button>
+              <button type="button" class="btn primary speak" id="elder-speak" data-i18n="speak">讀出來</button>
+              <button type="button" class="btn ghost" id="elder-next" data-i18n="next">下一步</button>
+            </div>
+            <div class="elder-bottom">
+              <button type="button" class="btn ghost" id="elder-metro">地鐵</button>
+              <button type="button" class="btn primary" id="elder-taxi">叫子女幫手叫車</button>
+            </div>
+          </div>
+          <aside class="card elder-side">
+            <p class="eyebrow" data-i18n="phoneSideTitle">家人可對照</p>
+            <p class="note" data-i18n="phoneSideNote">手機上的醫院、路線和車費，與家人網頁同一程。</p>
+            <p id="phone-sync-line" class="sync-line">—</p>
+            <button type="button" class="btn primary wfull" id="btn-copy-elder" data-i18n="copyShare">複製發送 WhatsApp/微信</button>
+            <button type="button" class="btn ghost wfull" id="btn-full" data-i18n="fullscreen">全屏特大字</button>
+            <button type="button" class="btn ghost wfull" id="btn-back-family" data-i18n="backFamily">返回家人網頁</button>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <div id="taxi-sheet" class="sheet hidden">
+      <div class="sheet-card">
+        <h2 data-i18n="taxiSheetTitle">叫車求助卡</h2>
+        <p id="taxi-sheet-body"></p>
+        <button type="button" class="btn primary wfull" id="btn-copy-coord" data-i18n="copyCoord">一鍵傳座標</button>
+        <button type="button" class="btn ghost wfull" id="btn-open-ride" data-i18n="openRide">開啟高德叫車</button>
+        <button type="button" class="btn ghost wfull" id="btn-close-sheet" data-i18n="closeSheet">關閉</button>
+      </div>
+    </div>
+    <div id="toast" class="toast hidden"></div>
+
+    <script src="i18n.js"></script>
+    <script src="data.js"></script>
+    <script src="engine.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
