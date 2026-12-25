@@ -272,6 +272,23 @@
       tcmStep3: "示範：送到香港收件點，家人可核對。這一步沒有真實下單。",
       demoDone: "示範完成",
       sameTrip: "同一程",
+      checkinTitle: "長者報平安",
+      checkinLead: "這是長者手機分享的位置，不是醫院或海關的即時資料。",
+      checkinShare: "分享目前位置",
+      checkinSafe: "報平安",
+      checkinNone: "長者尚未分享位置。",
+      checkinDenied: "未能取得位置。請允許瀏覽器使用定位。",
+      checkinUnavailable: "目前無法取得位置。",
+      checkinWaiting: "正在取得目前位置…",
+      checkinShared: "已分享目前位置。",
+      checkinSafeSent: "已報平安。",
+      checkinTime: "分享時間",
+      checkinPlace: "長者分享的位置",
+      checkinOnTrip: "在這次路線附近",
+      checkinOffTrip: "不在這次路線附近",
+      checkinTripUnknown: "這次路線尚未整理好，暫時未能判斷是否在路上。",
+      checkinSafeYes: "長者已報平安",
+      checkinNeedPerm: "分享位置需要長者允許瀏覽器定位。家人頁只顯示長者自己分享的位置。",
     },
     "zh-CN": {
       docTitle: "湾区康行：大湾区跨境慢病与中医就医智能护航",
@@ -542,6 +559,23 @@
       tcmStep3: "示范：送到香港收件点，家人可核对。这一步没有真实下单。",
       demoDone: "示范完成",
       sameTrip: "同一程",
+      checkinTitle: "长者报平安",
+      checkinLead: "这是长者手机分享的位置，不是医院或海关的实时资料。",
+      checkinShare: "分享当前位置",
+      checkinSafe: "报平安",
+      checkinNone: "长者尚未分享位置。",
+      checkinDenied: "未能取得位置。请允许浏览器使用定位。",
+      checkinUnavailable: "目前无法取得位置。",
+      checkinWaiting: "正在取得当前位置…",
+      checkinShared: "已分享当前位置。",
+      checkinSafeSent: "已报平安。",
+      checkinTime: "分享时间",
+      checkinPlace: "长者分享的位置",
+      checkinOnTrip: "在这次路线附近",
+      checkinOffTrip: "不在这次路线附近",
+      checkinTripUnknown: "这次路线尚未整理好，暂时未能判断是否在路上。",
+      checkinSafeYes: "长者已报平安",
+      checkinNeedPerm: "分享位置需要长者允许浏览器定位。家人页只显示长者自己分享的位置。",
     },
     en: {
       docTitle: "BayArea CareNav: cross-border chronic and TCM escort",
@@ -673,7 +707,7 @@
       openRide: "Open AMap ride-hail",
       copied: "Copied",
       rainChip: "Rain, walk slowly",
-      signboardNote: "Chinese station names kept for signboard matching",
+      signboardNote: "",
       walkMins: "Walk about {m} min ({d} m)",
       congestion: "Busy",
       divert: "Divert",
@@ -812,12 +846,32 @@
       tcmStep3: "Demo: delivery to a Hong Kong pickup point. No real order is placed.",
       demoDone: "Demo finished",
       sameTrip: "Same trip",
+      checkinTitle: "Elder check-in",
+      checkinLead: "This is the location the elder shared from the phone. It is not a live hospital or customs feed.",
+      checkinShare: "Share current location",
+      checkinSafe: "I'm safe",
+      checkinNone: "The elder has not shared a location yet.",
+      checkinDenied: "Location is unavailable. Please allow the browser to use location.",
+      checkinUnavailable: "Current location is unavailable.",
+      checkinWaiting: "Getting the current location…",
+      checkinShared: "Current location shared.",
+      checkinSafeSent: "Checked in as safe.",
+      checkinTime: "Shared at",
+      checkinPlace: "Elder's shared location",
+      checkinOnTrip: "Near this planned trip",
+      checkinOffTrip: "Not near this planned trip",
+      checkinTripUnknown: "This trip is not ready yet, so we cannot tell if the elder is on the way.",
+      checkinSafeYes: "The elder checked in as safe",
+      checkinNeedPerm: "Sharing location needs the elder to allow browser location. The family page only shows the location the elder shared.",
     },
   };
 
   function t(lang, key, vars) {
     const pack = STRINGS[lang] || STRINGS["zh-HK"];
-    let text = pack[key] || STRINGS["zh-HK"][key] || key;
+    let text;
+    if (Object.prototype.hasOwnProperty.call(pack, key)) text = pack[key];
+    else if (Object.prototype.hasOwnProperty.call(STRINGS["zh-HK"], key)) text = STRINGS["zh-HK"][key];
+    else text = key;
     if (vars) {
       Object.keys(vars).forEach((k) => {
         text = text.replace("{" + k + "}", String(vars[k]));

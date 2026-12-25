@@ -129,6 +129,11 @@ main { padding: 18px 16px 36px; max-width: 1120px; margin: 0 auto; }
 .btn.speak { font-size: 18px; padding: 14px; }
 .elder-bottom .hot { outline: 3px solid var(--brand); }
 .sync-line { font-weight: 800; line-height: 1.4; overflow-wrap: anywhere; }
+.elder-checkin { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.elder-checkin .btn { min-height: 48px; font-size: 16px; }
+.elder-checkin .note { grid-column: 1 / -1; margin: 0; }
+.checkin-card strong { display: block; margin-bottom: 6px; }
+.checkin-status { font-weight: 800; line-height: 1.45; margin: 8px 0 4px; }
 .sheet { position: fixed; inset: 0; background: rgba(15,36,32,.4); display: flex; align-items: center; justify-content: center; z-index: 60; }
 .sheet-card { width: min(520px, 92vw); background: #fff; border-radius: 20px; padding: 20px; }
 .sheet-card h2 { margin-top: 0; }
@@ -153,7 +158,7 @@ body.elder-full .phone-map { height: 260px; }
   .step-card { min-height: 0; margin: 8px 0 6px; }
   .step-action { font-size: 22px; }
   .step-land { font-size: 16px; }
-  .elder-nav .btn, .elder-bottom .btn { min-height: 44px; font-size: 13px; padding: 8px 6px; }
+  .elder-nav .btn, .elder-bottom .btn, .elder-checkin .btn { min-height: 44px; font-size: 13px; padding: 8px 6px; }
   .elder-layout { gap: 8px; }
   .elder-side { padding: 12px; }
   .sync-line { font-size: 14px; }
