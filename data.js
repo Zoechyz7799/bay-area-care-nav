@@ -115,7 +115,7 @@
       {
         id: "hku_szh",
         city: "深圳市",
-        lnglat: [113.9873, 22.5285],
+        lnglat: [113.996092, 22.525518],
         avgWaitMins: 65,
         payments: ["hk_voucher", "gd_medicare", "commercial_direct"],
         specialties: ["tcm", "chronic", "rehab", "general"],
@@ -130,7 +130,7 @@
       {
         id: "smu_szh",
         city: "深圳市",
-        lnglat: [113.8805, 22.5594],
+        lnglat: [113.896065, 22.544303],
         avgWaitMins: 40,
         payments: ["hk_voucher", "gd_medicare"],
         specialties: ["tcm", "rehab", "general", "chronic"],
@@ -145,7 +145,7 @@
       {
         id: "sz_ufh",
         city: "深圳市",
-        lnglat: [114.0366, 22.5222],
+        lnglat: [114.044796, 22.520622],
         avgWaitMins: 15,
         payments: ["hk_voucher", "commercial_direct"],
         specialties: ["chronic", "general", "tcm"],
@@ -160,7 +160,7 @@
       {
         id: "pku_szh",
         city: "深圳市",
-        lnglat: [114.0493, 22.5553],
+        lnglat: [114.049251, 22.556441],
         avgWaitMins: 50,
         payments: ["gd_medicare", "commercial_direct"],
         specialties: ["chronic", "rehab", "general"],
@@ -175,7 +175,7 @@
       {
         id: "sz_ckj",
         city: "深圳市",
-        lnglat: [114.1173, 22.5315],
+        lnglat: [114.117585, 22.532863],
         avgWaitMins: 20,
         payments: ["hk_voucher", "commercial_direct"],
         specialties: ["dental"],
@@ -190,7 +190,7 @@
       {
         id: "gd_tcm",
         city: "廣州市",
-        lnglat: [113.2557, 23.1182],
+        lnglat: [113.256541, 23.118233],
         avgWaitMins: 75,
         payments: ["hk_voucher", "gd_medicare"],
         specialties: ["tcm", "rehab", "chronic"],

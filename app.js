@@ -694,6 +694,16 @@
       name: res.name || "",
     }));
   }
+  function searchHospitalPin(lnglat, lang, hospital) {
+    const key = "regeo-hosp:" + (hospital && hospital.id) + ":" + Number(lnglat[0]).toFixed(5) + "," + Number(lnglat[1]).toFixed(5) + ":" + lang;
+    return E.enqueueAmap(key, () => reverseGeocodeHospitalPin(lnglat, lang, hospital).then((res) => ({
+      status: res.status === "ok" ? "complete" : "error",
+      name: res.name || "",
+    }))).then((res) => ({
+      status: res.status === "complete" && res.name ? "ok" : "error",
+      name: res.name || "",
+    }));
+  }
   function namedHospitalPoi(pois, hospital) {
     const want = String((hospital && hospital.name && (hospital.name["zh-CN"] || hospital.name["zh-HK"])) || "").replace(/[（）()]/g, "");
     const list = (pois || []).filter((poi) => poi && poi.name && !/停车|停車|停车场|停車場/.test(poi.name));
@@ -801,8 +811,8 @@
     }
     const originZh = await searchPlace(origin.lnglat, "zh-CN");
     const originEn = await searchPlace(origin.lnglat, "en");
-    const hospitalZh = await searchPlace(hospital.lnglat, "zh-CN");
-    const hospitalEn = await searchPlace(hospital.lnglat, "en");
+    const hospitalZh = await searchHospitalPin(hospital.lnglat, "zh-CN", hospital);
+    const hospitalEn = await searchHospitalPin(hospital.lnglat, "en", hospital);
     const search = await searchKeyword(hospital.name["zh-CN"] || hospital.name["zh-HK"], hospital.city);
     const hit = namedHospitalPoi(search.pois, hospital);
     if (state.originId !== origin.id || state.hospitalId !== hospital.id) {
@@ -810,13 +820,16 @@
       return;
     }
     const pinSearchGap = hit && hit.lnglat ? Math.round(E.haversineMeters(hospital.lnglat, hit.lnglat)) : null;
+    const pinOnNamedHospital = hit && hit.name && pinSearchGap != null && pinSearchGap <= 80;
+    const hospitalZhName = pinOnNamedHospital && !hospitalCampusName(String(hospitalZh.name || "").split(" · ")[0], hospital) ? hit.name : hospitalZh.name;
+    const hospitalEnName = pinOnNamedHospital && !hospitalCampusName(String(hospitalEn.name || "").split(" · ")[0], hospital) ? hit.name : hospitalEn.name;
     state.placeConfirm = {
       originId: origin.id,
       hospitalId: hospital.id,
       originZh: originZh.status === "ok" ? originZh.name : "",
       originEn: originEn.status === "ok" ? originEn.name : "",
-      hospitalZh: hospitalZh.status === "ok" ? hospitalZh.name : "",
-      hospitalEn: hospitalEn.status === "ok" ? hospitalEn.name : "",
+      hospitalZh: hospitalZhName || "",
+      hospitalEn: hospitalEnName || "",
       searchZh: (hit && hit.name) || "",
       searchEn: (hit && hit.name) || "",
       searchAddrZh: (hit && hit.address) || "",
@@ -1590,6 +1603,71 @@
             clearTimeout(timer);
             if (status === "complete" && result && result.regeocode) {
               const name = readablePlaceFromRegeo(result.regeocode);
+              resolve({ status: name ? "ok" : "error", name: name });
+            } else {
+              resolve({ status: "error", name: "" });
+            }
+          });
+        } catch (e) {
+          resolve({ status: "error", name: "" });
+        }
+      });
+    });
+  }
+  function hospitalNameHit(text, hospital) {
+    const want = String((hospital && hospital.name && (hospital.name["zh-CN"] || hospital.name["zh-HK"])) || "").replace(/[（）()]/g, "");
+    const name = String(text || "").replace(/[（）()]/g, "");
+    if (!want || !name) return false;
+    return name === want || name.indexOf(want) !== -1 || want.indexOf(name) !== -1;
+  }
+  function hospitalCampusName(text, hospital) {
+    const want = String((hospital && hospital.name && (hospital.name["zh-CN"] || hospital.name["zh-HK"])) || "").replace(/[（）()]/g, "");
+    const name = String(text || "").replace(/[（）()]/g, "");
+    if (!want || !name || /停车|停車|停车场|停車場/.test(name)) return false;
+    if (name === want) return true;
+    if (want.indexOf(name) !== -1 && name.length >= 6) return true;
+    if (name.indexOf(want) === 0 && name.length - want.length <= 2) return true;
+    return false;
+  }
+  function withDistrict(name, district) {
+    return district && String(name).indexOf(district) === -1 ? name + " · " + district : name;
+  }
+  function poiMetersFromPin(poi, lnglat) {
+    if (!poi) return 9999;
+    if (poi.distance != null && poi.distance !== "" && !isNaN(Number(poi.distance))) return Number(poi.distance);
+    const loc = poi.location ? [Number(poi.location.lng != null ? poi.location.lng : poi.location[0]), Number(poi.location.lat != null ? poi.location.lat : poi.location[1])] : null;
+    if (loc && lnglat && !isNaN(loc[0]) && !isNaN(loc[1])) return E.haversineMeters(lnglat, loc);
+    return 9999;
+  }
+  function hospitalPinNameFromRegeo(regeocode, hospital, lnglat) {
+    if (!regeocode) return "";
+    const district = regeocode.addressComponent && (regeocode.addressComponent.district || regeocode.addressComponent.township || "");
+    const pois = (regeocode.pois || []).slice().sort((a, b) => poiMetersFromPin(a, lnglat) - poiMetersFromPin(b, lnglat));
+    const campusPoi = pois.find((poi) => poi && poi.name && poiMetersFromPin(poi, lnglat) <= 120 && hospitalCampusName(poi.name, hospital));
+    if (campusPoi) return withDistrict(campusPoi.name, district);
+    const aois = regeocode.aois || [];
+    const campusAoi = aois.find((aoi) => aoi && aoi.name && hospitalCampusName(aoi.name, hospital));
+    if (campusAoi) return withDistrict(campusAoi.name, district);
+    const nearHospital = pois.find((poi) => poi && poi.name && poiMetersFromPin(poi, lnglat) <= 80 && hospitalNameHit(poi.name, hospital) && !/停车|停車/.test(poi.name));
+    if (nearHospital) return withDistrict(nearHospital.name, district);
+    if (aois[0] && aois[0].name && hospitalNameHit(aois[0].name, hospital)) return withDistrict(aois[0].name, district);
+    return readablePlaceFromRegeo(regeocode);
+  }
+  function reverseGeocodeHospitalPin(lnglat, lang, hospital) {
+    return pluginReady("Geocoder").then((ok) => {
+      if (!ok) return { status: "error", name: "" };
+      return new Promise((resolve) => {
+        try {
+          const geocoder = new AMap.Geocoder({
+            radius: 1000,
+            extensions: "all",
+            lang: lang === "en" ? "en" : "zh_cn",
+          });
+          const timer = setTimeout(() => resolve({ status: "error", name: "" }), 8000);
+          geocoder.getAddress(lnglat, (status, result) => {
+            clearTimeout(timer);
+            if (status === "complete" && result && result.regeocode) {
+              const name = hospitalPinNameFromRegeo(result.regeocode, hospital, lnglat);
               resolve({ status: name ? "ok" : "error", name: name });
             } else {
               resolve({ status: "error", name: "" });

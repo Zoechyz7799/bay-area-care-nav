@@ -4,7 +4,7 @@
 (function (global) {
   "use strict";
 
-  const CACHE_PREFIX = "baycare.amap.v3.";
+  const CACHE_PREFIX = "baycare.amap.v5.";
   const PLACE_SEARCH_CAP = 600;
   const GAP_MS = 250;
   let chain = Promise.resolve();
@@ -390,19 +390,29 @@
     const path = [];
     let transitRides = 0;
     (plan.segments || []).forEach((seg) => {
-      const walking = seg.walking;
-      if (walking && (walking.distance > 0 || (walking.steps && walking.steps.length))) {
+      const walking = seg.walking || (String(seg.transit_mode || "").toUpperCase() === "WALK" ? seg.transit : null);
+      if (walking && (walking.distance > 0 || (walking.steps && walking.steps.length) || (walking.path && walking.path.length))) {
         const walkSteps = walking.steps && walking.steps.length ? walking.steps : [];
         if (!walkSteps.length) {
-          rawWalkSteps.push({ instruction: "", action: "直行", distance: Number(walking.distance) || 0, start: null, end: null });
+          rawWalkSteps.push({
+            instruction: "",
+            action: "直行",
+            distance: Number(walking.distance) || 0,
+            start: lngLatOf(walking.origin),
+            end: lngLatOf(walking.destination),
+          });
+          (walking.path || []).forEach((pt) => {
+            const ll = lngLatOf(pt);
+            if (ll) path.push(ll);
+          });
         }
         walkSteps.forEach((s) => {
           const item = {
             instruction: stripCompass(s.instruction || ""),
             action: s.action || "",
             distance: Number(s.distance) || 0,
-            start: lngLatOf(s.start_location),
-            end: lngLatOf(s.end_location),
+            start: lngLatOf(s.start_location) || (s.path && lngLatOf(s.path[0])),
+            end: lngLatOf(s.end_location) || (s.path && lngLatOf(s.path[s.path.length - 1])),
           };
           rawWalkSteps.push(item);
           (s.path || []).forEach((pt) => {
