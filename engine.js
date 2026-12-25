@@ -1065,6 +1065,7 @@
     speechLang,
     walkMinutes,
     stripCompass,
+    toHK,
     displayPlaceName,
     englishPlaceName,
     hospitalLabel,

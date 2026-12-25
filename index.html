@@ -122,6 +122,18 @@
                 <div id="map-route" class="map-box"></div>
               </div>
               <p class="note hidden" id="map-en-note" data-i18n="mapEnNote"></p>
+              <div class="place-confirm" id="place-confirm">
+                <div class="map-head">
+                  <strong data-i18n="confirmTitle">高德核對這次出發地和醫院</strong>
+                  <span class="tag live" data-i18n="tagLive">高德即時</span>
+                </div>
+                <p class="note" data-i18n="confirmLead">下面地名、地址和路線由高德按這次起點和醫院即時查出，方便家人核對是不是這兩處、這條路。</p>
+                <p class="checkin-status" id="confirm-origin">正在向高德核對出發地…</p>
+                <p class="checkin-status" id="confirm-hospital">正在向高德核對醫院位置…</p>
+                <p class="checkin-status" id="confirm-search">正在按醫院名稱向高德查地址…</p>
+                <p class="note" id="confirm-match"></p>
+                <p class="note" id="confirm-route">正在向高德核對這次路線…</p>
+              </div>
               <div class="trip-facts" id="weather-card">
                 <div>
                   <div class="note"><span class="tag live" data-i18n="tagLive">高德即時</span> <span data-i18n="weatherTitle">實時天氣</span></div>
@@ -184,7 +196,7 @@
 
         <div class="card data-note" id="data-note">
           <strong data-i18n="dataNoteTitle">數據口徑說明</strong>
-          <p class="note" data-i18n="dataNoteLive">路線、天氣、關口 3 公里設施數量、各關口地鐵與打車比較、車費估算，以及長者分享位置的地名，來自頁面載入時的高德地圖 JS API 即時查詢，並用本地快取減少重複請求。</p>
+          <p class="note" data-i18n="dataNoteLive">路線、天氣、關口 3 公里設施數量、各關口地鐵與打車比較、車費估算、這次出發地和醫院的地名，以及長者分享位置的地名，來自頁面載入時的高德地圖 JS API 即時查詢，並用本地快取減少重複請求。</p>
           <p class="note" data-i18n="dataNotePolicy">香港長者醫療券適用範圍，以及同一診療不可與廣東醫保同時疊加，屬公開政策規則，不是地圖即時數據。</p>
           <p class="note" data-i18n="dataNoteRule">一句話需求由頁面規則讀出年齡、腳力、專科、支付和關口，沒有呼叫語言模型。醫院名單、支付方式和關口複雜程度是作品內的規則資料。費力程度用高德路程數字加上這些規則計算。</p>
           <p class="note" data-i18n="waitNote">醫院候診沒有可公開核對的即時來源，這裡不顯示候診分鐘。</p>
