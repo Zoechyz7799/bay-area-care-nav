@@ -289,6 +289,7 @@
       checkinTripUnknown: "這次路線尚未整理好，暫時未能判斷是否在路上。",
       checkinSafeYes: "長者已報平安",
       checkinNeedPerm: "分享位置需要長者允許瀏覽器定位。家人頁只顯示長者自己分享的位置。",
+      mapEnNote: "",
     },
     "zh-CN": {
       docTitle: "湾区康行：大湾区跨境慢病与中医就医智能护航",
@@ -576,6 +577,7 @@
       checkinTripUnknown: "这次路线尚未整理好，暂时未能判断是否在路上。",
       checkinSafeYes: "长者已报平安",
       checkinNeedPerm: "分享位置需要长者允许浏览器定位。家人页只显示长者自己分享的位置。",
+      mapEnNote: "",
     },
     en: {
       docTitle: "BayArea CareNav: cross-border chronic and TCM escort",
@@ -863,6 +865,7 @@
       checkinTripUnknown: "This trip is not ready yet, so we cannot tell if the elder is on the way.",
       checkinSafeYes: "The elder checked in as safe",
       checkinNeedPerm: "Sharing location needs the elder to allow browser location. The family page only shows the location the elder shared.",
+      mapEnNote: "The map picture may still show Chinese place names from AMap. The start and hospital for this trip are named in English.",
     },
   };
 

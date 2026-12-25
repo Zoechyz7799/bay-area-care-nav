@@ -290,6 +290,9 @@
     document.querySelectorAll("#lang-switch button, #elder-lang button").forEach((btn) => {
       btn.classList.toggle("active", btn.getAttribute("data-lang") === state.lang);
     });
+    ["map-en-note", "phone-map-en-note"].forEach((id) => {
+      if ($(id)) $(id).classList.toggle("hidden", state.lang !== "en");
+    });
     const chips = ["chip1", "chip2", "chip3"]
       .map((k) => '<button type="button" class="ai-chip" data-chip="' + k + '">' + escapeHtml(t(k)) + "</button>")
       .join("");
@@ -677,10 +680,13 @@
           zIndex: 120,
         }));
       }
-      map.add([
-        new AMap.Marker({ position: origin.lnglat, title: loc(origin.name) }),
-        new AMap.Marker({ position: hospital.lnglat, title: loc(hospital.name) }),
-      ]);
+      const originMarker = new AMap.Marker({ position: origin.lnglat, title: loc(origin.name) });
+      const hospitalMarker = new AMap.Marker({ position: hospital.lnglat, title: loc(hospital.name) });
+      if (state.lang === "en") {
+        originMarker.setLabel({ content: loc(origin.name), direction: "top" });
+        hospitalMarker.setLabel({ content: loc(hospital.name), direction: "top" });
+      }
+      map.add([originMarker, hospitalMarker]);
       fitMap(map);
       setTimeout(() => fitMap(map), 180);
     } catch (e) {
