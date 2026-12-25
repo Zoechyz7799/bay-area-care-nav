@@ -1176,8 +1176,7 @@
       const young = female.find((v) => /samantha|karen|zira|google uk english female|salli|joanna|ivy|amy|emma/i.test(v.name || ""));
       return young || female[0];
     }
-    const notMale = english.filter((v) => !voiceLooksMale(v));
-    return notMale[0] || null;
+    return null;
   }
   function pickChineseVoice(lang) {
     const voices = (window.speechSynthesis && window.speechSynthesis.getVoices()) || [];

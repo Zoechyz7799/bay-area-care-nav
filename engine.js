@@ -296,6 +296,37 @@
     };
     return String(text || "").replace(/./g, (ch) => map[ch] || ch);
   }
+  function toCN(text) {
+    const map = {
+      號: "号", 線: "线", 鐵: "铁", 東: "东", 龍: "龙", 華: "华", 會: "会", 車: "车", 門: "门", 機: "机",
+      廣: "广", 醫: "医", 灣: "湾", 羅: "罗", 寶: "宝", 僑: "侨", 學: "学", 國: "国", 際: "际",
+      陽: "阳", 園: "园", 場: "场", 鄉: "乡", 區: "区", 紀: "纪", 與: "与", 為: "为", 後: "后",
+      發: "发", 雲: "云", 電: "电", 體: "体", 點: "点", 頭: "头", 業: "业", 務: "务", 開: "开",
+      關: "关", 長: "长", 時: "时", 間: "间", 過: "过", 進: "进", 運: "运", 遠: "远", 達: "达",
+      邊: "边", 選: "选", 圖: "图", 書: "书", 館: "馆", 廳: "厅", 樓: "楼", 層: "层", 廈: "厦",
+      總: "总", 橋: "桥", 島: "岛", 崗: "岗", 嶺: "岭", 廟: "庙", 觀: "观",
+      聖: "圣", 馬: "马", 麗: "丽", 鳳: "凤", 鳥: "鸟", 魚: "鱼", 鹽: "盐", 鐘: "钟", 錢: "钱",
+      銀: "银", 鋪: "铺", 鎮: "镇", 錦: "锦", 鏈: "链", 鎖: "锁", 鍋: "锅", 鋒: "锋", 銳: "锐",
+    };
+    return String(text || "").replace(/./g, (ch) => map[ch] || ch);
+  }
+  function speakPlain(text) {
+    return String(text || "").replace(/[\[\]]/g, "").replace(/\s+/g, " ").trim();
+  }
+  function spokenFromScreen(action, landmark, lang) {
+    const head = speakPlain(action);
+    const tail = speakPlain(landmark);
+    if (!tail) return head;
+    if (lang === "en") return head + ". " + tail;
+    return head + "。 " + tail;
+  }
+  function spokenExit(exit, lang) {
+    const raw = String(exit || "").trim();
+    if (!raw) return "";
+    if (lang === "en") return displayPlaceName(raw, "en");
+    const local = lang === "zh-CN" ? toCN(raw) : toHK(raw);
+    return local.replace(/([A-Za-z0-9]+)\s*口/g, "$1出口");
+  }
   function stripCompass(text) {
     return String(text || "")
       .replace(/向(正)?(东|南|西|北|东北|东南|西北|西南|東|東北|東南)(方向)?/g, "")
@@ -719,7 +750,7 @@
     if (!raw) return "";
     if (lang === "en") return englishPlaceName(raw) || "Nearby place";
     if (lang === "zh-HK") return toHK(raw);
-    return raw;
+    return toCN(raw);
   }
   function hospitalLabel(hospital, lang) {
     if (!hospital || !hospital.name) return "";
@@ -746,12 +777,13 @@
       else if (lang === "zh-CN") actionText = "走约 " + mins + " 分钟（" + Math.round(distance) + "米）";
       else actionText = "行約 " + mins + " 分鐘（" + Math.round(distance) + "米）";
       const fallback = lang === "en" ? "Follow the large signs" : lang === "zh-CN" ? "沿着大字路牌慢慢走" : "沿大字路牌前行";
+      const landmarkText = mark || fallback;
       cards.push({
         kind: "walk",
         icon: stepIcon("walk", action),
         action: actionText,
-        landmark: mark || fallback,
-        speak: lang === "en" ? actionText : actionText + (mark ? " " + mark : " " + fallback),
+        landmark: landmarkText,
+        speak: spokenFromScreen(actionText, landmarkText, lang),
       });
     }
 
@@ -764,11 +796,7 @@
         icon: "🚕",
         action: taxiAction,
         landmark: hospitalName ? "[" + hospitalName + "]" : "",
-        speak: lang === "en"
-          ? "Ask family to book a taxi to " + (hospitalName || "the hospital")
-          : lang === "zh-CN"
-            ? "请子女帮忙叫车去医院"
-            : "叫子女幫手叫車去醫院",
+        speak: spokenFromScreen(taxiAction, hospitalName ? "[" + hospitalName + "]" : "", lang),
       });
       pushWalk(180, "直行", pickup);
       cards.push({
@@ -776,7 +804,7 @@
         icon: "🏁",
         action: lang === "en" ? "Arrive" : lang === "zh-CN" ? "到达医院" : "到達醫院",
         landmark: hospitalName ? "[" + hospitalName + "]" : "",
-        speak: lang === "en" ? "Arrive at " + (hospitalName || "the hospital") : lang === "zh-CN" ? "到达医院" : "到達醫院",
+        speak: spokenFromScreen(lang === "en" ? "Arrive" : lang === "zh-CN" ? "到达医院" : "到達醫院", hospitalName ? "[" + hospitalName + "]" : "", lang),
       });
       return cards;
     }
@@ -795,7 +823,7 @@
         icon: "🏁",
         action: lang === "en" ? "Arrive" : lang === "zh-CN" ? "到达" : "到達",
         landmark: hospitalName ? "[" + hospitalName + "]" : "",
-        speak: lang === "en" ? "Arrive at " + (hospitalName || "the hospital") : lang === "zh-CN" ? "到达医院" : "到達醫院",
+        speak: spokenFromScreen(lang === "en" ? "Arrive" : lang === "zh-CN" ? "到达" : "到達", hospitalName ? "[" + hospitalName + "]" : "", lang),
       });
       return cards.slice(0, 8);
     }
@@ -824,10 +852,10 @@
       const stops = seg.rideStops !== "" && seg.rideStops != null ? seg.rideStops : "";
       let action;
       const lineLabel = lang === "en" ? line.labelEN || line.label : lang === "zh-CN" ? line.labelCN || line.label : line.label;
-      const directionRaw = safeDirection(lang === "zh-HK" ? toHK(line.direction) : line.direction);
+      const directionRaw = safeDirection(lang === "zh-HK" ? toHK(line.direction) : lang === "zh-CN" ? toCN(line.direction) : line.direction);
       const direction = lang === "en" ? displayPlaceName(directionRaw, "en") : directionRaw;
       const offShow = displayPlaceName(off, lang);
-      const exitShow = displayPlaceName(exit, lang);
+      const exitShow = spokenExit(exit, lang);
       if (lang === "en") {
         action = (lineLabel || "Metro") + (direction && direction !== "Nearby place" ? " toward " + direction : "") + (stops !== "" ? " · " + stops + " stops" : "");
       } else if (lang === "zh-CN") {
@@ -844,7 +872,7 @@
         line,
         action,
         landmark: alight,
-        speak: lang === "en" ? action + ". " + alight : lang === "zh-CN" ? action + "。 " + alight : action + " " + landmark,
+        speak: spokenFromScreen(action, alight, lang),
         board: on,
       });
     });
@@ -858,7 +886,7 @@
       icon: "🏁",
       action: lang === "en" ? "Arrive" : lang === "zh-CN" ? "到达医院" : "到達醫院",
       landmark: arriveName ? "[" + arriveName + "]" : "",
-      speak: lang === "en" ? "Arrive at " + (arriveName || "the hospital") : lang === "zh-CN" ? "到达医院" : "到達醫院",
+      speak: spokenFromScreen(lang === "en" ? "Arrive" : lang === "zh-CN" ? "到达医院" : "到達醫院", arriveName ? "[" + arriveName + "]" : "", lang),
     });
 
     while (cards.length > 8) {
@@ -872,6 +900,7 @@
       if (idx < 0) break;
       cards[idx].action = cards[idx].action;
       cards[idx].landmark = cards[idx + 1].landmark;
+      cards[idx].speak = spokenFromScreen(cards[idx].action, cards[idx].landmark, lang);
       cards.splice(idx + 1, 1);
     }
     if (cards.length < 4 && parsed && parsed.walkMeters) {
@@ -880,7 +909,11 @@
         icon: "⬆️",
         action: lang === "en" ? "Walk about 2 min to the hospital entrance" : lang === "zh-CN" ? "走约 2 分钟（90米）" : "行約 2 分鐘（90米）",
         landmark: lang === "en" ? "[hospital entrance]" : lang === "zh-CN" ? "[医院入口]" : "[醫院入口]",
-        speak: lang === "en" ? "Walk to the hospital entrance" : lang === "zh-CN" ? "走到医院入口" : "行到醫院入口",
+        speak: spokenFromScreen(
+          lang === "en" ? "Walk about 2 min to the hospital entrance" : lang === "zh-CN" ? "走约 2 分钟（90米）" : "行約 2 分鐘（90米）",
+          lang === "en" ? "[hospital entrance]" : lang === "zh-CN" ? "[医院入口]" : "[醫院入口]",
+          lang
+        ),
       });
     }
     return cards.slice(0, 8);
