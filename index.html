@@ -53,6 +53,8 @@
           <div class="chip-row" id="sentence-chips"></div>
           <p class="ai-line" id="sentence-parsed"></p>
           <p class="note" id="sentence-suggest"></p>
+          <p class="lookup-note hidden" id="lookup-note"></p>
+          <ol class="lookup-steps" id="lookup-steps"></ol>
         </section>
 
         <section class="card conclusion" id="conclusion-card">
@@ -94,18 +96,6 @@
             <label class="check"><input type="checkbox" id="pay-gd_medicare" /> <span data-i18n="payMedicare">廣東醫保</span></label>
             <label class="check"><input type="checkbox" id="tog-rain" /> <span data-i18n="simRain">腳痛或落雨，優先少走路</span></label>
             <button type="button" class="btn ghost wfull" id="btn-replan" data-i18n="replan">重新整理建議</button>
-            <details class="ask">
-              <summary data-i18n="askSummary">用一句話說明需求</summary>
-              <div class="ai-bar">
-                <input id="ai-input" data-i18n-placeholder="aiPlaceholder" placeholder="例如年齡、腳痛、醫療券、口岸" />
-                <button type="button" class="btn ghost" id="btn-voice" data-i18n="aiSpeak" data-i18n-aria="sentenceSpeak">語音</button>
-                <button type="button" class="btn primary" id="btn-ai" data-i18n="aiPlan">按這句話更新</button>
-              </div>
-              <div class="chip-row" id="ai-chips"></div>
-              <p class="lookup-note hidden" id="lookup-note"></p>
-              <ol class="lookup-steps" id="lookup-steps"></ol>
-              <p class="ai-line" id="ai-line"></p>
-            </details>
           </aside>
 
           <div>
@@ -122,6 +112,7 @@
                 <div>
                   <div class="note"><span class="tag live" data-i18n="tagLive">高德即時</span> <span data-i18n="weatherTitle">實時天氣</span></div>
                   <div id="weather-text">—</div>
+                  <p class="note hidden" id="weather-sim"></p>
                 </div>
                 <div>
                   <div class="note" data-i18n="metroVsTaxi">地鐵和打車</div>
@@ -153,6 +144,7 @@
           </div>
           <p class="note" id="port-compare-target"></p>
           <p class="note" id="port-compare-status" data-i18n="portCompareLoading">正在向高德計算各關口到這間醫院的地鐵和打車…</p>
+          <p class="note" id="port-compare-note"></p>
           <div class="evidence-table-wrap">
             <table class="evidence-table port-compare" id="port-compare"></table>
           </div>
@@ -169,6 +161,7 @@
           <strong data-i18n="dataNoteTitle">數據口徑說明</strong>
           <p class="note" data-i18n="dataNoteLive">路線、天氣、關口 3 公里設施數量、各關口地鐵與打車比較、車費估算，來自頁面載入時的高德地圖 JS API 即時查詢，並用本地快取減少重複請求。</p>
           <p class="note" data-i18n="dataNotePolicy">香港長者醫療券適用範圍，以及同一診療不可與廣東醫保同時疊加，屬公開政策規則，不是地圖即時數據。</p>
+          <p class="note" data-i18n="dataNoteRule">一句話需求由頁面規則讀出年齡、腳力、專科、支付和關口，沒有呼叫語言模型。醫院名單、支付方式和關口複雜程度是作品內的規則資料。費力程度用高德路程數字加上這些規則計算。</p>
           <p class="note" data-i18n="waitNote">醫院候診沒有可公開核對的即時來源，這裡不顯示候診分鐘。</p>
         </div>
       </section>
