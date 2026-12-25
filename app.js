@@ -68,6 +68,8 @@
     checkin: null,
     checkinBusy: false,
     checkinPlaceBusy: false,
+    placeConfirm: null,
+    placeConfirmBusy: false,
   };
 
   const CHECKIN_KEY = "baycare.checkin.v1";
@@ -177,6 +179,8 @@
     state.portCompareRows = [];
     state.portRows = [];
     state.portCompareStatusKey = "portCompareLoading";
+    state.placeConfirm = null;
+    renderPlaceConfirm();
     clearMaps();
   }
   function showPendingSurfaces() {
@@ -198,6 +202,7 @@
     if ($("route-target")) $("route-target").textContent = t("routingTo") + " " + portName + " → " + hospitalName;
     if ($("route-status")) $("route-status").textContent = t("planning");
     if ($("fare-text")) $("fare-text").textContent = t("planningFare");
+    renderPlaceConfirm();
     if ($("family-taxi-line")) $("family-taxi-line").textContent = t("planningFare");
     if ($("btn-family-taxi")) $("btn-family-taxi").textContent = t("taxiHelp");
     if ($("elder-progress")) $("elder-progress").textContent = t("planningFare");
@@ -645,6 +650,183 @@
   function searchNear(keyword, center, radius, city) {
     const key = "near:" + keyword + ":" + center[0].toFixed(4) + "," + center[1].toFixed(4) + ":" + radius;
     return E.enqueueAmap(key, () => liveNear(keyword, center, radius, city));
+  }
+
+  function liveKeywordSearch(keyword, city) {
+    return new Promise((resolve) => {
+      pluginReady("PlaceSearch").then((ok) => {
+        if (!ok) return resolve({ status: "error", pois: [] });
+        try {
+          const ps = new AMap.PlaceSearch({ city: city || "", pageSize: 10, extensions: "base" });
+          const timer = setTimeout(() => resolve({ status: "error", pois: [] }), 8000);
+          ps.search(keyword, (status, result) => {
+            clearTimeout(timer);
+            const pois = (result && result.poiList && result.poiList.pois) || [];
+            resolve({
+              status: status === "complete" ? "complete" : "error",
+              pois: pois.map((p) => ({
+                name: p.name || "",
+                address: p.address || "",
+                lnglat: E.lngLatOf(p.location),
+              })),
+            });
+          });
+        } catch (e) {
+          resolve({ status: "error", pois: [] });
+        }
+      });
+    });
+  }
+  function amapCity(city) {
+    return String(city || "").replace(/廣/g, "广").replace(/國/g, "国");
+  }
+  function searchKeyword(keyword, city) {
+    const cityName = amapCity(city);
+    return E.enqueueAmap("keyword:" + keyword + ":" + cityName, () => liveKeywordSearch(keyword, cityName));
+  }
+  function searchPlace(lnglat, lang) {
+    const key = "regeo:" + Number(lnglat[0]).toFixed(5) + "," + Number(lnglat[1]).toFixed(5) + ":" + lang;
+    return E.enqueueAmap(key, () => reverseGeocodePlace(lnglat, lang).then((res) => ({
+      status: res.status === "ok" ? "complete" : "error",
+      name: res.name || "",
+    }))).then((res) => ({
+      status: res.status === "complete" && res.name ? "ok" : "error",
+      name: res.name || "",
+    }));
+  }
+  function namedHospitalPoi(pois, hospital) {
+    const want = String((hospital && hospital.name && (hospital.name["zh-CN"] || hospital.name["zh-HK"])) || "").replace(/[（）()]/g, "");
+    const list = (pois || []).filter((poi) => poi && poi.name && !/停车|停車|停车场|停車場/.test(poi.name));
+    const exact = list.find((poi) => {
+      const name = String(poi.name).replace(/[（）()]/g, "");
+      return name === want || name.indexOf(want) !== -1 || want.indexOf(name) !== -1;
+    });
+    return exact || list[0] || null;
+  }
+  function confirmPlaceText(item, kind) {
+    if (!item) return "";
+    if (state.lang === "en") return item[kind + "En"] || item[kind + "Zh"] || "";
+    if (state.lang === "zh-HK") return E.toHK(item[kind + "Zh"] || item[kind + "En"] || "");
+    return item[kind + "Zh"] || item[kind + "En"] || "";
+  }
+  function routeEndGap(path, hospital) {
+    if (!path || !path.length || !hospital || !hospital.lnglat) return null;
+    return Math.round(E.haversineMeters(path[path.length - 1], hospital.lnglat));
+  }
+  function namedRouteNote(path, item) {
+    if (!path || !path.length || !item || !item.searchLnglat) return "";
+    const gap = Math.round(E.haversineMeters(path[path.length - 1], item.searchLnglat));
+    return " " + t("confirmRouteNamed", { m: gap });
+  }
+  function renderPlaceConfirm() {
+    const originEl = $("confirm-origin");
+    const hospitalEl = $("confirm-hospital");
+    const searchEl = $("confirm-search");
+    const matchEl = $("confirm-match");
+    const routeEl = $("confirm-route");
+    if (!originEl || !hospitalEl || !searchEl || !matchEl || !routeEl) return;
+    if (!tripIsCurrent() || state.placeConfirmBusy || !state.placeConfirm) {
+      originEl.textContent = t("confirmOriginLooking");
+      hospitalEl.textContent = t("confirmHospitalLooking");
+      searchEl.textContent = t("confirmSearchLooking");
+      matchEl.textContent = "";
+      routeEl.textContent = t("confirmRouteLooking");
+      return;
+    }
+    const item = state.placeConfirm;
+    const originPlace = confirmPlaceText(item, "origin");
+    const hospitalPlace = confirmPlaceText(item, "hospital");
+    const searchPlaceName = confirmPlaceText(item, "search");
+    const searchAddr = confirmPlaceText(item, "searchAddr");
+    originEl.textContent = originPlace ? t("confirmOriginOk", { place: originPlace }) : t("confirmPlaceUnavailable");
+    hospitalEl.textContent = hospitalPlace ? t("confirmHospitalOk", { place: hospitalPlace }) : t("confirmPlaceUnavailable");
+    if (searchPlaceName && searchAddr && searchAddr !== searchPlaceName) {
+      searchEl.textContent = t("confirmSearchAddr", { place: searchPlaceName, address: searchAddr });
+    } else if (searchPlaceName) {
+      searchEl.textContent = t("confirmSearchOk", { place: searchPlaceName });
+    } else {
+      searchEl.textContent = t("confirmSearchUnavailable");
+    }
+    if (item.pinSearchGap == null) matchEl.textContent = "";
+    else if (item.pinSearchGap <= 400) matchEl.textContent = t("confirmMatchNear");
+    else matchEl.textContent = t("confirmMatchFar", { m: item.pinSearchGap });
+    const origin = committedOrigin();
+    const hospital = committedHospital();
+    const parsed = state.trip ? state.trip.parsed : state.parsed;
+    const drive = currentDrive();
+    const taxi = tripUsesTaxi(parsed, state.trip ? state.trip.resistance : state.resistance);
+    let path = null;
+    let line = "";
+    if (taxi && drive && drive.status === "complete" && drive.path && drive.path.length > 1) {
+      path = drive.path;
+      const gap = routeEndGap(drive.path, hospital);
+      const km = (Number(drive.distance) / 1000);
+      const kmText = isNaN(km) ? "—" : (Math.round(km * 10) / 10);
+      if (gap == null) line = t("confirmRouteUnavailable");
+      else if (gap > 1200) line = t("confirmRouteFar", { m: gap });
+      else line = t("confirmRouteDrive", { km: kmText, min: drive.minutes, m: gap });
+    } else if (parsed && !parsed.estimated && parsed.path && parsed.path.length > 1) {
+      path = parsed.path;
+      const gap = routeEndGap(parsed.path, hospital);
+      if (gap == null) line = t("confirmRouteUnavailable");
+      else if (gap > 1200) line = t("confirmRouteFar", { m: gap });
+      else line = t("confirmRouteLive", { m: gap });
+    } else if (origin && hospital && drive && drive.status === "complete" && drive.path && drive.path.length > 1) {
+      path = drive.path;
+      const gap = routeEndGap(drive.path, hospital);
+      const km = (Number(drive.distance) / 1000);
+      const kmText = isNaN(km) ? "—" : (Math.round(km * 10) / 10);
+      if (gap == null) line = t("confirmRouteUnavailable");
+      else if (gap > 1200) line = t("confirmRouteFar", { m: gap });
+      else line = t("confirmRouteDrive", { km: kmText, min: drive.minutes, m: gap });
+    } else {
+      line = t("confirmRouteUnavailable");
+    }
+    routeEl.textContent = line + (path ? namedRouteNote(path, item) : "");
+  }
+  async function confirmTripPlaces(origin, hospital) {
+    if (!origin || !hospital) return;
+    if (state.placeConfirm && state.placeConfirm.originId === origin.id && state.placeConfirm.hospitalId === hospital.id && state.placeConfirm.status === "ok") {
+      renderPlaceConfirm();
+      return;
+    }
+    state.placeConfirmBusy = true;
+    state.placeConfirm = { originId: origin.id, hospitalId: hospital.id, status: "pending" };
+    renderPlaceConfirm();
+    const ready = await waitForAmap();
+    if (!ready || state.originId !== origin.id || state.hospitalId !== hospital.id) {
+      state.placeConfirmBusy = false;
+      renderPlaceConfirm();
+      return;
+    }
+    const originZh = await searchPlace(origin.lnglat, "zh-CN");
+    const originEn = await searchPlace(origin.lnglat, "en");
+    const hospitalZh = await searchPlace(hospital.lnglat, "zh-CN");
+    const hospitalEn = await searchPlace(hospital.lnglat, "en");
+    const search = await searchKeyword(hospital.name["zh-CN"] || hospital.name["zh-HK"], hospital.city);
+    const hit = namedHospitalPoi(search.pois, hospital);
+    if (state.originId !== origin.id || state.hospitalId !== hospital.id) {
+      state.placeConfirmBusy = false;
+      return;
+    }
+    const pinSearchGap = hit && hit.lnglat ? Math.round(E.haversineMeters(hospital.lnglat, hit.lnglat)) : null;
+    state.placeConfirm = {
+      originId: origin.id,
+      hospitalId: hospital.id,
+      originZh: originZh.status === "ok" ? originZh.name : "",
+      originEn: originEn.status === "ok" ? originEn.name : "",
+      hospitalZh: hospitalZh.status === "ok" ? hospitalZh.name : "",
+      hospitalEn: hospitalEn.status === "ok" ? hospitalEn.name : "",
+      searchZh: (hit && hit.name) || "",
+      searchEn: (hit && hit.name) || "",
+      searchAddrZh: (hit && hit.address) || "",
+      searchAddrEn: (hit && hit.address) || "",
+      searchLnglat: hit && hit.lnglat ? hit.lnglat : null,
+      pinSearchGap: pinSearchGap,
+      status: "ok",
+    };
+    state.placeConfirmBusy = false;
+    renderPlaceConfirm();
   }
 
   function tripUsesTaxi(parsed, resistance) {
@@ -1702,7 +1884,7 @@
         const driveNow = currentDrive();
         state.lookupSteps = state.pendingLookup.concat([
           t("lookupStepHospital", { name: loc(hospitalNow.name) }),
-          t("lookupStepCalls", { calls: [t("lookupCallWeather"), t("lookupCallRoute"), t("lookupCallDrive"), t("lookupCallNear")].join("、") }),
+          t("lookupStepCalls", { calls: [t("lookupCallWeather"), t("lookupCallRoute"), t("lookupCallDrive"), t("lookupCallNear"), t("lookupCallPlace")].join("、") }),
           t("lookupStepResult", {
             detail: loc(hospitalNow.name) + " · " + (parsedNow ? parsedNow.walkMeters : "—") + t("meters") + " · " + (tripUsesTaxi(parsedNow, state.resistance) && driveNow.minutes ? driveNow.minutes : (parsedNow ? parsedNow.totalMinutes : "—")) + t("minutes") + " · " + t("yuan") + driveNow.taxiCost,
           }),
@@ -1717,6 +1899,7 @@
       syncOriginControl();
       renderConclusion();
       renderSentenceResult();
+      confirmTripPlaces(origin, hospital);
     } catch (e) {
       plainLog(t("mapTitle"), t("offlineRoute"));
       const parsed = E.fallbackRouteEstimate(origin, hospital);
@@ -1731,6 +1914,7 @@
       renderConclusion();
       state.routeStatusKey = "offlineRoute";
       $("route-status").textContent = t("offlineRoute");
+      confirmTripPlaces(origin, hospital);
     } finally {
       state.planning = false;
       if (state.planQueued) {
@@ -1759,6 +1943,7 @@
     renderDiversion();
     renderAmenityChips();
     renderCheckin();
+    renderPlaceConfirm();
     if ($("taxi-sheet") && !$("taxi-sheet").classList.contains("hidden")) openTaxiSheet();
     if (state.routeStatusKey) $("route-status").textContent = t(state.routeStatusKey);
     setMapLang(state.routeMap);
@@ -2370,6 +2555,7 @@
     renderLookup();
     renderFacilityCompare();
     renderPortCompare();
+    renderPlaceConfirm();
     const ready = await new Promise((resolve) => {
       if (window.AMap && window.AMap.Map) return resolve(true);
       let n = 0;
