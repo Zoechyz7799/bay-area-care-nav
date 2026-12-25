@@ -8,7 +8,7 @@
     <script>
       window._AMapSecurityConfig = { securityJsCode: "f6ba3476b70648f0d3aa5fec61297ea8" };
     </script>
-    <script src="https://webapi.amap.com/maps?v=2.0&key=353b05081908cb5290dbea4bc90044ff&plugin=AMap.Transfer,AMap.Walking,AMap.Driving,AMap.PlaceSearch,AMap.Weather"></script>
+    <script src="https://webapi.amap.com/maps?v=2.0&key=353b05081908cb5290dbea4bc90044ff&plugin=AMap.Transfer,AMap.Walking,AMap.Driving,AMap.PlaceSearch,AMap.Weather,AMap.Geocoder"></script>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
@@ -172,15 +172,19 @@
         </div>
 
         <div class="card checkin-card" id="family-checkin">
-          <strong data-i18n="checkinTitle">長者報平安</strong>
+          <div class="map-head">
+            <strong data-i18n="checkinTitle">長者報平安</strong>
+            <span class="tag live" data-i18n="tagLive">高德即時</span>
+          </div>
           <p class="note" data-i18n="checkinLead">這是長者手機分享的位置，不是醫院或海關的即時資料。</p>
+          <p class="note" data-i18n="checkinPlaceLive">地名由高德地圖按分享位置即時查出。</p>
           <p class="checkin-status" id="family-checkin-status">長者尚未分享位置。</p>
           <p class="note" id="family-checkin-detail"></p>
         </div>
 
         <div class="card data-note" id="data-note">
           <strong data-i18n="dataNoteTitle">數據口徑說明</strong>
-          <p class="note" data-i18n="dataNoteLive">路線、天氣、關口 3 公里設施數量、各關口地鐵與打車比較、車費估算，來自頁面載入時的高德地圖 JS API 即時查詢，並用本地快取減少重複請求。</p>
+          <p class="note" data-i18n="dataNoteLive">路線、天氣、關口 3 公里設施數量、各關口地鐵與打車比較、車費估算，以及長者分享位置的地名，來自頁面載入時的高德地圖 JS API 即時查詢，並用本地快取減少重複請求。</p>
           <p class="note" data-i18n="dataNotePolicy">香港長者醫療券適用範圍，以及同一診療不可與廣東醫保同時疊加，屬公開政策規則，不是地圖即時數據。</p>
           <p class="note" data-i18n="dataNoteRule">一句話需求由頁面規則讀出年齡、腳力、專科、支付和關口，沒有呼叫語言模型。醫院名單、支付方式和關口複雜程度是作品內的規則資料。費力程度用高德路程數字加上這些規則計算。</p>
           <p class="note" data-i18n="waitNote">醫院候診沒有可公開核對的即時來源，這裡不顯示候診分鐘。</p>
@@ -233,6 +237,7 @@
             <p class="note" data-i18n="phoneSideNote">手機上的醫院、路線和車費，與家人網頁同一程。</p>
             <p id="phone-sync-line" class="sync-line">—</p>
             <p class="note" data-i18n="checkinLead">這是長者手機分享的位置，不是醫院或海關的即時資料。</p>
+            <p class="note"><span class="tag live" data-i18n="tagLive">高德即時</span> <span data-i18n="checkinPlaceLive">地名由高德地圖按分享位置即時查出。</span></p>
             <p class="checkin-status" id="elder-side-checkin">長者尚未分享位置。</p>
             <button type="button" class="btn primary wfull" id="btn-copy-elder" data-i18n="copyShare">複製發送 WhatsApp/微信</button>
             <button type="button" class="btn ghost wfull" id="btn-full" data-i18n="fullscreen">全屏特大字</button>

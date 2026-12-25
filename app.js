@@ -67,6 +67,7 @@
     matchHospitalId: "",
     checkin: null,
     checkinBusy: false,
+    checkinPlaceBusy: false,
   };
 
   const CHECKIN_KEY = "baycare.checkin.v1";
@@ -687,6 +688,7 @@
         hospitalMarker.setLabel({ content: loc(hospital.name), direction: "top" });
       }
       map.add([originMarker, hospitalMarker]);
+      addCheckinMarker(map);
       fitMap(map);
       setTimeout(() => fitMap(map), 180);
     } catch (e) {
@@ -1257,6 +1259,12 @@
       return iso;
     }
   }
+  function checkinMapPoint(item) {
+    if (!item) return null;
+    if (item.amapLng != null && item.amapLat != null) return [Number(item.amapLng), Number(item.amapLat)];
+    if (item.lng != null && item.lat != null) return [Number(item.lng), Number(item.lat)];
+    return null;
+  }
   function nearestTripGap(lnglat) {
     const origin = committedOrigin();
     const hospital = committedHospital();
@@ -1275,11 +1283,29 @@
     });
     return best;
   }
+  function looksLikeCoordText(text) {
+    return /^\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*$/.test(String(text || ""));
+  }
+  function readablePlaceFromRegeo(regeocode) {
+    if (!regeocode) return "";
+    const district = regeocode.addressComponent && (regeocode.addressComponent.district || regeocode.addressComponent.township || "");
+    const aois = regeocode.aois || [];
+    if (aois[0] && aois[0].name && !looksLikeCoordText(aois[0].name)) {
+      return district && String(aois[0].name).indexOf(district) === -1 ? aois[0].name + " · " + district : aois[0].name;
+    }
+    const formatted = regeocode.formattedAddress || "";
+    if (formatted && !looksLikeCoordText(formatted)) return formatted;
+    const pois = (regeocode.pois || []).slice().sort((a, b) => Number(a.distance || 9999) - Number(b.distance || 9999));
+    const nearest = pois[0];
+    if (nearest && nearest.name && !looksLikeCoordText(nearest.name)) return nearest.name;
+    return "";
+  }
   function checkinPlaceText(item) {
-    if (!item || item.lng == null || item.lat == null) return "";
-    const lng = Number(item.lng).toFixed(5);
-    const lat = Number(item.lat).toFixed(5);
-    return lng + ", " + lat;
+    if (!item || item.status !== "ok") return "";
+    if (state.checkinPlaceBusy || item.placeStatus === "pending") return t("checkinPlaceLooking");
+    const named = state.lang === "en" ? (item.placeNameEn || item.placeNameZh) : item.placeNameZh;
+    if (item.placeStatus === "ok" && named && !looksLikeCoordText(named)) return named;
+    return t("checkinPlaceUnavailable");
   }
   function checkinSummary(item) {
     if (!item) return t("checkinNone");
@@ -1289,8 +1315,9 @@
     if (item.safe) bits.push(t("checkinSafeYes"));
     bits.push(t("checkinPlace") + " · " + checkinPlaceText(item));
     bits.push(t("checkinTime") + " · " + formatCheckinTime(item.at));
-    if (item.lng != null && item.lat != null) {
-      const gap = nearestTripGap([Number(item.lng), Number(item.lat)]);
+    const point = checkinMapPoint(item);
+    if (point) {
+      const gap = nearestTripGap(point);
       if (gap == null) bits.push(t("checkinTripUnknown"));
       else bits.push(gap <= 1200 ? t("checkinOnTrip") : t("checkinOffTrip"));
     }
@@ -1307,6 +1334,124 @@
       else if (!item) $("elder-checkin-status").textContent = t("checkinNeedPerm");
       else $("elder-checkin-status").textContent = summary;
     }
+  }
+  function addCheckinMarker(map) {
+    const item = state.checkin;
+    const point = checkinMapPoint(item);
+    if (!map || !item || item.status !== "ok" || !point || !window.AMap) return;
+    try {
+      const label = checkinPlaceText(item);
+      const marker = new AMap.Marker({
+        position: point,
+        title: t("checkinMarker") + " · " + label,
+      });
+      marker.setLabel({ content: t("checkinMarker") + " · " + label, direction: "top" });
+      map.add(marker);
+    } catch (e) {}
+  }
+  function refreshCheckinMaps() {
+    const origin = state.routeOrigin || committedOrigin();
+    const hospital = state.routeHospital || committedHospital();
+    const parsed = state.trip ? state.trip.parsed : state.parsed;
+    if (origin && hospital && parsed) drawRoute(origin, hospital, parsed);
+  }
+  function waitForAmap() {
+    return new Promise((resolve) => {
+      if (window.AMap && window.AMap.Map) return resolve(true);
+      let n = 0;
+      const timer = setInterval(() => {
+        n += 1;
+        if (window.AMap && window.AMap.Map) {
+          clearInterval(timer);
+          resolve(true);
+        } else if (n > 40) {
+          clearInterval(timer);
+          resolve(false);
+        }
+      }, 150);
+    });
+  }
+  function convertGpsToAmap(lng, lat) {
+    return new Promise((resolve) => {
+      const fallback = [Number(lng), Number(lat)];
+      if (!window.AMap || typeof AMap.convertFrom !== "function") return resolve(fallback);
+      const timer = setTimeout(() => resolve(fallback), 8000);
+      try {
+        AMap.convertFrom(fallback, "gps", (status, result) => {
+          clearTimeout(timer);
+          const loc = result && result.locations && result.locations[0];
+          if (status === "complete" && result && result.info === "ok" && loc) {
+            const outLng = typeof loc.getLng === "function" ? loc.getLng() : loc.lng;
+            const outLat = typeof loc.getLat === "function" ? loc.getLat() : loc.lat;
+            if (outLng != null && outLat != null) return resolve([Number(outLng), Number(outLat)]);
+          }
+          resolve(fallback);
+        });
+      } catch (e) {
+        clearTimeout(timer);
+        resolve(fallback);
+      }
+    });
+  }
+  function reverseGeocodePlace(lnglat, lang) {
+    return pluginReady("Geocoder").then((ok) => {
+      if (!ok) return { status: "error", name: "" };
+      return new Promise((resolve) => {
+        try {
+          const geocoder = new AMap.Geocoder({
+            radius: 1000,
+            extensions: "all",
+            lang: lang === "en" ? "en" : "zh_cn",
+          });
+          const timer = setTimeout(() => resolve({ status: "error", name: "" }), 8000);
+          geocoder.getAddress(lnglat, (status, result) => {
+            clearTimeout(timer);
+            if (status === "complete" && result && result.regeocode) {
+              const name = readablePlaceFromRegeo(result.regeocode);
+              resolve({ status: name ? "ok" : "error", name: name });
+            } else {
+              resolve({ status: "error", name: "" });
+            }
+          });
+        } catch (e) {
+          resolve({ status: "error", name: "" });
+        }
+      });
+    });
+  }
+  async function fillCheckinPlace(payload) {
+    if (!payload || payload.status !== "ok" || payload.lng == null || payload.lat == null) return payload;
+    if (payload.placeStatus === "ok" && payload.placeNameZh) return payload;
+    state.checkinPlaceBusy = true;
+    payload.placeStatus = "pending";
+    renderCheckin();
+    const ready = await waitForAmap();
+    if (!ready) {
+      payload.placeStatus = "unavailable";
+      payload.placeNameZh = "";
+      payload.placeNameEn = "";
+      state.checkinPlaceBusy = false;
+      return payload;
+    }
+    const amapPoint = await convertGpsToAmap(payload.lng, payload.lat);
+    payload.amapLng = amapPoint[0];
+    payload.amapLat = amapPoint[1];
+    const zh = await reverseGeocodePlace(amapPoint, "zh-CN");
+    const en = await reverseGeocodePlace(amapPoint, "en");
+    payload.placeNameZh = zh.status === "ok" ? zh.name : "";
+    payload.placeNameEn = en.status === "ok" ? en.name : "";
+    payload.placeStatus = payload.placeNameZh || payload.placeNameEn ? "ok" : "unavailable";
+    state.checkinPlaceBusy = false;
+    return payload;
+  }
+  async function ensureCheckinPlace() {
+    const item = state.checkin;
+    if (!item || item.status !== "ok") return;
+    if (item.placeStatus === "ok" && (item.placeNameZh || item.placeNameEn)) return;
+    if (state.checkinPlaceBusy) return;
+    const filled = await fillCheckinPlace(Object.assign({}, item));
+    saveCheckin(filled);
+    refreshCheckinMaps();
   }
   function readElderLocation() {
     return new Promise((resolve) => {
@@ -1349,10 +1494,21 @@
       lng: loc.status === "ok" ? loc.lng : null,
       lat: loc.status === "ok" ? loc.lat : null,
       accuracy: loc.status === "ok" ? loc.accuracy : null,
+      amapLng: null,
+      amapLat: null,
+      placeNameZh: "",
+      placeNameEn: "",
+      placeStatus: loc.status === "ok" ? "pending" : "",
     };
     saveCheckin(payload);
-    if (loc.status === "ok") toast(safe ? t("checkinSafeSent") : t("checkinShared"));
-    else toast(loc.status === "denied" ? t("checkinDenied") : t("checkinUnavailable"));
+    if (loc.status === "ok") {
+      toast(safe ? t("checkinSafeSent") : t("checkinShared"));
+      const filled = await fillCheckinPlace(payload);
+      saveCheckin(filled);
+      refreshCheckinMaps();
+    } else {
+      toast(loc.status === "denied" ? t("checkinDenied") : t("checkinUnavailable"));
+    }
   }
 
   async function buildBoards(origin, hospital, fresh) {
@@ -2176,6 +2332,8 @@
       if (ev.key === CHECKIN_KEY) {
         loadCheckin();
         renderCheckin();
+        ensureCheckinPlace();
+        refreshCheckinMaps();
       }
     });
     try {
@@ -2184,6 +2342,8 @@
         checkinChannel.onmessage = () => {
           loadCheckin();
           renderCheckin();
+          ensureCheckinPlace();
+          refreshCheckinMaps();
         };
       }
     } catch (e) {}
@@ -2229,6 +2389,8 @@
     renderFacilityCompare();
     renderPortCompare();
     await planRoute();
+    await ensureCheckinPlace();
+    refreshCheckinMaps();
     if (requestedView() === "elder") setRole("elder");
     loadFacilityCounts();
   }
