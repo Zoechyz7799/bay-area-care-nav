@@ -4,7 +4,8 @@
 (function (global) {
   "use strict";
 
-  const CACHE_PREFIX = "baycare.amap.v10.";
+  const CACHE_PREFIX = "baycare.amap.v3.";
+  const PLACE_SEARCH_CAP = 600;
   const GAP_MS = 250;
   let chain = Promise.resolve();
   let lastCallAt = 0;
@@ -662,7 +663,7 @@
       lineLegs: [],
       estimated: true,
       transitUnsuitable: hospital.city === "廣州市",
-      reachesHospital: true,
+      reachesHospital: false,
     };
   }
 
@@ -748,5 +749,6 @@
     stripCompass,
     SZ_LINE_COLORS,
     GAP_MS,
+    PLACE_SEARCH_CAP,
   };
 })(window);

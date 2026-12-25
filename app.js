@@ -45,6 +45,7 @@
     planQueued: false,
     preferTop: false,
     preferEasiestPort: false,
+    hospitalLocked: false,
     preferFast: false,
     trip: null,
     aiText: "",
@@ -62,6 +63,49 @@
     fenceStep: 0,
     tcmStep: 0,
   };
+
+  const TRIP_PREFS_KEY = "baycare.trip.v1";
+
+  function saveTripPrefs() {
+    try {
+      localStorage.setItem(TRIP_PREFS_KEY, JSON.stringify({
+        originId: state.originId,
+        hospitalId: state.hospitalId,
+        specialty: state.specialty,
+        payments: state.payments,
+        simulateTough: !!state.simulateTough,
+      }));
+    } catch (e) {}
+  }
+  function loadTripPrefs() {
+    try {
+      const raw = localStorage.getItem(TRIP_PREFS_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (saved.originId && originById(saved.originId)) state.originId = saved.originId;
+      if (saved.specialty) state.specialty = saved.specialty;
+      if (Array.isArray(saved.payments)) {
+        state.payments = saved.payments.filter((p) => p === "hk_voucher" || p === "gd_medicare");
+      }
+      if (saved.hospitalId && hospitalById(saved.hospitalId)) {
+        const hospital = hospitalById(saved.hospitalId);
+        const specOk = (hospital.specialties || []).indexOf(state.specialty) !== -1;
+        if (specOk && E.hospitalMatchesPayments(hospital, state.payments)) {
+          state.hospitalId = saved.hospitalId;
+          state.hospitalLocked = true;
+        }
+      }
+      state.simulateTough = !!saved.simulateTough;
+    } catch (e) {}
+  }
+  function requestedView() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return params.get("view") === "elder" ? "elder" : "family";
+    } catch (e) {
+      return "family";
+    }
+  }
 
   function committedOrigin() {
     return originById((state.trip && state.trip.originId) || state.originId);
@@ -249,15 +293,27 @@
 
   function weatherWord(text) {
     const raw = String(text || "");
-    if (state.lang !== "en") return raw;
-    const map = { 晴: "Sunny", 多云: "Cloudy", 阴: "Overcast", 雾: "Fog", 雨: "Rain", 小雨: "Light rain", 中雨: "Rain", 大雨: "Heavy rain", 雷阵雨: "Thunderstorm", 雪: "Snow" };
-    return map[raw] || raw;
+    if (state.lang === "en") {
+      const map = { 晴: "Sunny", 多云: "Cloudy", 阴: "Overcast", 雾: "Fog", 雨: "Rain", 小雨: "Light rain", 中雨: "Rain", 大雨: "Heavy rain", 雷阵雨: "Thunderstorm", 雪: "Snow" };
+      return map[raw] || raw;
+    }
+    if (state.lang === "zh-HK") {
+      const map = { 多云: "多雲", 阴: "陰", 雾: "霧", 雷阵雨: "雷陣雨" };
+      return map[raw] || raw;
+    }
+    return raw;
   }
   function cityWord(text) {
     const raw = String(text || "");
-    if (state.lang !== "en") return raw;
-    if (/深圳/.test(raw)) return "Shenzhen";
-    if (/广州|廣州/.test(raw)) return "Guangzhou";
+    if (state.lang === "en") {
+      if (/深圳/.test(raw)) return "Shenzhen";
+      if (/广州|廣州/.test(raw)) return "Guangzhou";
+      return raw;
+    }
+    if (state.lang === "zh-HK") {
+      if (/广州/.test(raw)) return "廣州市";
+      if (/深圳/.test(raw)) return "深圳市";
+    }
     return raw;
   }
 
@@ -269,8 +325,16 @@
     if (!bits.length) {
       $("weather-text").textContent = t("weatherFallback");
     } else {
-      const tag = state.tough ? t("weatherRain") : t("weatherOk");
+      const live = hospitalById(state.hospitalId) && hospitalById(state.hospitalId).city === "廣州市"
+        ? state.weather.guangzhou || state.weather.shenzhen
+        : state.weather.shenzhen || state.weather.guangzhou;
+      const liveTough = E.weatherIsTough(live, false);
+      const tag = liveTough ? (/雨|雷|雪|rain|thunder|storm/i.test(String((live && live.weather) || "")) ? t("weatherRain") : t("weatherHot")) : t("weatherOk");
       $("weather-text").textContent = bits.join(" · ") + " · " + tag;
+    }
+    if ($("weather-sim")) {
+      $("weather-sim").textContent = t("weatherSim");
+      $("weather-sim").classList.toggle("hidden", !state.simulateTough);
     }
     const metro = state.parsed && state.routeOrigin && state.routeHospital ? E.estimateMetroFare(state.parsed, state.routeOrigin, state.routeHospital) : null;
     const drive = currentDrive();
@@ -426,6 +490,8 @@
     const hot = state.tough || state.returnMode || (parsed && parsed.hasBus) || (resistance && resistance.total > 60) || tripUsesTaxi(parsed, resistance);
     if ($("family-taxi-line")) $("family-taxi-line").textContent = fareLine + (hot ? " · " + t("easier") : "");
     if ($("elder-fare")) $("elder-fare").textContent = fareLine;
+    const taxiFare = (drive.approx ? t("approx") + " " : "") + t("yuan") + drive.taxiCost;
+    if ($("btn-family-taxi")) $("btn-family-taxi").textContent = t("taxiHelpFare", { fare: taxiFare });
     const hospital = committedHospital();
     if ($("phone-sync-line") && hospital) {
       $("phone-sync-line").innerHTML = escapeHtml(t("sameTrip") + " · " + loc(hospital.name)) + ' · <span class="fare-keep">' + escapeHtml(fareLine) + "</span>";
@@ -673,11 +739,10 @@
   }
 
   function renderDiversion() {
-    const origin = originById(state.originId);
-    const hot = origin.id === "luohu_port" || origin.id === "futian_port";
-    const better = state.portRows.filter((r) => r.origin.id !== origin.id).sort((a, b) => a.res.total - b.res.total)[0];
-    const current = state.portRows.find((r) => r.origin.id === origin.id);
-    const show = hot && better && current && better.res.total + 3 < current.res.total;
+    const origin = committedOrigin() || originById(state.originId);
+    const better = state.portRows[0];
+    const current = origin && state.portRows.find((r) => r.origin.id === origin.id);
+    const show = !!(origin && better && current && better.origin.id !== origin.id);
     state.divertOriginId = show ? better.origin.id : "";
     if ($("diversion-banner")) $("diversion-banner").classList.toggle("hidden", !show);
   }
@@ -731,9 +796,9 @@
     if (parsed.reachesHospital === false) why.push(t("conclusionNoReach"));
     if ((Number(parsed.totalMinutes) || 0) > 90) why.push(t("conclusionLong"));
     const current = state.portRows.find((r) => r.origin.id === origin.id);
-    const better = state.portRows.filter((r) => r.origin.id !== origin.id).sort((a, b) => a.res.total - b.res.total)[0];
-    if (current && better && better.res.total + 3 < current.res.total) {
-      why.push(t("conclusionEasierPort", { port: loc(better.origin.name) }));
+    const better = state.portRows[0];
+    if (current && better && better.origin.id !== origin.id) {
+      why.push(t("conclusionEasierPort", { current: loc(origin.name), port: loc(better.origin.name) }));
     }
     $("conclusion-why").textContent = why.join(" ");
     const card = state.cards[0];
@@ -923,13 +988,13 @@
     const portRows = [];
     for (const id of DATA.comparePortIds) {
       const o = originById(id);
-      const parsed = o.id === origin.id && state.parsed ? state.parsed : await resolveRoute(o, hospital);
-      const driveRes = o.id === origin.id && state.driving ? { drive: state.driving } : await searchDriving(o, hospital);
+      const parsed = o.id === origin.id && state.parsed && !state.parsed.estimated ? state.parsed : await resolveRoute(o, hospital);
+      const driveRes = o.id === origin.id && state.driving && !state.driving.approx ? { drive: state.driving } : await searchDriving(o, hospital);
       const drive = driveMatches(driveRes.drive, o, hospital) ? driveRes.drive : E.parseDrivingResult(null, o, hospital);
       const metro = E.estimateMetroFare(parsed, o, hospital);
       portRows.push({ origin: o, parsed, res: resistanceOf(o, parsed), drive: drive, metro: metro });
     }
-    portRows.sort((a, b) => a.res.total - b.res.total);
+    portRows.sort((a, b) => a.res.total - b.res.total || DATA.comparePortIds.indexOf(a.origin.id) - DATA.comparePortIds.indexOf(b.origin.id));
     state.portRows = portRows;
     state.portCompareRows = portRows.slice();
     state.portCompareStatusKey = portRows.length ? "portCompareReady" : "portCompareFailed";
@@ -939,9 +1004,39 @@
   }
 
   function routeReachesHospital(parsed, hospital) {
-    if (!parsed || !hospital || !parsed.path || !parsed.path.length) return false;
+    if (!parsed || parsed.estimated || !hospital || !parsed.path || !parsed.path.length) return false;
     const end = parsed.path[parsed.path.length - 1];
     return E.haversineMeters(end, hospital.lnglat) < 2500;
+  }
+  function adoptLiveTrip(origin, hospital) {
+    const row = (state.portRows || []).find((item) => item.origin.id === origin.id);
+    if (!row || !row.parsed || row.parsed.estimated) return false;
+    const driving = driveMatches(row.drive, origin, hospital) ? row.drive : state.driving;
+    const parsed = row.parsed;
+    parsed.reachesHospital = routeReachesHospital(parsed, hospital);
+    const resistance = resistanceOf(origin, parsed);
+    parsed.transitUnsuitable = tripUsesTaxi(parsed, resistance);
+    state.parsed = parsed;
+    state.driving = driving;
+    pinTripFare(driving, origin, hospital);
+    state.resistance = resistance;
+    state.routeOrigin = origin;
+    state.routeHospital = hospital;
+    state.trip = {
+      originId: origin.id,
+      hospitalId: hospital.id,
+      parsed: parsed,
+      driving: driving,
+      resistance: resistance,
+      landmarks: state.landmarks.slice(),
+    };
+    try {
+      drawRoute(origin, hospital, parsed);
+      rebuildCards();
+      renderWeather();
+      renderRouteTarget();
+    } catch (e) {}
+    return true;
   }
 
   function whenPlanIdle() {
@@ -990,7 +1085,7 @@
     try {
       refreshTough();
       let parsed = await resolveRoute(origin, hospital);
-      if (!routeReachesHospital(parsed, hospital)) {
+      if (parsed.estimated || !routeReachesHospital(parsed, hospital)) {
         const retry = await searchTransfer(origin, hospital);
         if (retry.status === "complete" && retry.parsed && routeReachesHospital(retry.parsed, hospital)) parsed = retry.parsed;
       }
@@ -1028,11 +1123,12 @@
       rebuildCards();
       if ($("taxi-sheet") && !$("taxi-sheet").classList.contains("hidden")) openTaxiSheet();
       await buildBoards(origin, hospital);
+      adoptLiveTrip(origin, hospital);
       renderConclusion();
-      state.routeStatusKey = parsed.estimated ? "offlineRoute" : "liveRoute";
+      state.routeStatusKey = state.parsed && !state.parsed.estimated ? "liveRoute" : "offlineRoute";
       $("route-status").textContent = t(state.routeStatusKey);
-      if (!state.aiText) $("ai-line").textContent = "";
-      if (state.preferTop && state.rankRows[0] && state.rankRows[0].hospital.id !== hospital.id) {
+      if (!state.aiText && $("ai-line")) $("ai-line").textContent = "";
+      if (state.preferTop && !state.hospitalLocked && state.rankRows[0] && state.rankRows[0].hospital.id !== hospital.id) {
         state.hospitalId = state.rankRows[0].hospital.id;
         state.preferTop = false;
         state.planQueued = true;
@@ -1044,6 +1140,7 @@
         }
         state.preferEasiestPort = false;
       }
+      if (!state.planQueued) saveTripPrefs();
       if (state.pendingLookup && !state.planQueued) {
         const hospitalNow = committedHospital();
         const parsedNow = state.parsed;
@@ -1124,6 +1221,7 @@
     if (intent.rain || intent.soreLegs || intent.lessWalk) state.simulateTough = true;
     state.preferFast = !!intent.preferFast;
     state.preferEasiestPort = !!intent.easiestPort;
+    state.hospitalLocked = false;
     const bits = [];
     if (intent.age) bits.push(String(intent.age));
     if (intent.specialty) bits.push(t({ tcm: "specTcm", chronic: "specChronic", rehab: "specRehab", dental: "specDental", general: "specGeneral" }[intent.specialty]));
@@ -1153,9 +1251,10 @@
     state.lookupSteps = state.pendingLookup.slice();
     renderLookup();
     state.allowCrossCity = /廣州|广州|廣東省中醫|广东省中医|Guangzhou|Guangdong Provincial/i.test(text);
-    state.preferTop = true;
     const current = hospitalById(state.hospitalId);
-    if (!current || (intent.specialty && (current.specialties || []).indexOf(state.specialty) === -1) || !E.hospitalMatchesPayments(current, state.payments)) {
+    const hospitalStillFits = current && (!intent.specialty || (current.specialties || []).indexOf(state.specialty) !== -1) && E.hospitalMatchesPayments(current, state.payments);
+    state.preferTop = !hospitalStillFits;
+    if (!hospitalStillFits) {
       const next = DATA.hospitals.find((h) => (h.specialties || []).indexOf(state.specialty) !== -1 && E.hospitalMatchesPayments(h, state.payments));
       if (next) state.hospitalId = next.id;
     }
@@ -1316,7 +1415,10 @@
   }
 
   function countText(value) {
-    return value == null || value === "" ? "—" : String(value);
+    if (value == null || value === "") return "—";
+    const n = Number(value);
+    if (!isNaN(n) && n >= (E.PLACE_SEARCH_CAP || 600)) return t("countCap", { n: E.PLACE_SEARCH_CAP || 600 });
+    return String(value);
   }
 
   function renderFacilityCompare() {
@@ -1370,6 +1472,17 @@
       .join("");
     table.innerHTML = head + "<tbody>" + body + "</tbody>";
     if ($("port-compare-status")) $("port-compare-status").textContent = t(state.portCompareStatusKey || "portCompareLoading");
+    if ($("port-compare-note")) {
+      const origin = committedOrigin();
+      const easiest = state.portRows[0];
+      if (origin && easiest && state.portCompareStatusKey === "portCompareReady") {
+        $("port-compare-note").textContent = easiest.origin.id === origin.id
+          ? t("portSameEasiest")
+          : t("portKeepSelected", { current: loc(origin.name), port: loc(easiest.origin.name) });
+      } else {
+        $("port-compare-note").textContent = "";
+      }
+    }
   }
 
   async function loadFacilityCounts() {
@@ -1503,6 +1616,7 @@
     on("btn-sentence-voice", "click", () => startVoice("sentence-input"));
     on("tog-rain", "change", () => {
       state.simulateTough = $("tog-rain").checked;
+      saveTripPrefs();
       refreshTough();
       if (state.parsed) {
         state.resistance = resistanceOf(originById(state.originId), state.parsed);
@@ -1519,6 +1633,7 @@
       if (before && before.originId !== $("sel-origin").value) state.compareBefore = before;
       state.originId = $("sel-origin").value;
       state.preferTop = false;
+      state.hospitalLocked = true;
       state.allowCrossCity = false;
       renderControls();
       planRoute();
@@ -1532,6 +1647,7 @@
           if (next) state.hospitalId = next.id;
         }
         state.preferTop = false;
+        state.hospitalLocked = true;
         renderControls();
         planRoute();
       });
@@ -1540,6 +1656,7 @@
       const btn = ev.target.closest("[data-spec]");
       if (!btn) return;
       state.specialty = btn.getAttribute("data-spec");
+      state.hospitalLocked = false;
       state.allowCrossCity = false;
       const current = hospitalById(state.hospitalId);
       if (!current || (current.specialties || []).indexOf(state.specialty) === -1) {
@@ -1554,6 +1671,7 @@
       const item = ev.target.closest("[data-hid]");
       if (!item) return;
       state.preferTop = false;
+      state.hospitalLocked = true;
       state.allowCrossCity = hospitalById(item.getAttribute("data-hid")).city === "廣州市";
       state.hospitalId = item.getAttribute("data-hid");
       renderControls();
@@ -1567,6 +1685,7 @@
       if (before) state.compareBefore = before;
       state.originId = state.divertOriginId;
       state.preferTop = false;
+      state.hospitalLocked = true;
       renderControls();
       planRoute();
     });
@@ -1609,6 +1728,7 @@
 
   async function boot() {
     if (!DATA || !E || !I18N) return;
+    loadTripPrefs();
     applyStaticI18n();
     bind();
     renderControls();
@@ -1634,6 +1754,7 @@
     renderFacilityCompare();
     renderPortCompare();
     await planRoute();
+    if (requestedView() === "elder") setRole("elder");
     loadFacilityCounts();
   }
 
