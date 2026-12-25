@@ -134,6 +134,7 @@ main { padding: 18px 16px 36px; max-width: 1120px; margin: 0 auto; }
 .elder-checkin .note { grid-column: 1 / -1; margin: 0; }
 .checkin-card strong { display: block; margin-bottom: 6px; }
 .checkin-status { font-weight: 800; line-height: 1.45; margin: 8px 0 4px; }
+.amap-marker-label { border: 0; background: #fff; color: #0b4f4d; font-weight: 800; padding: 2px 6px; border-radius: 8px; }
 .sheet { position: fixed; inset: 0; background: rgba(15,36,32,.4); display: flex; align-items: center; justify-content: center; z-index: 60; }
 .sheet-card { width: min(520px, 92vw); background: #fff; border-radius: 20px; padding: 20px; }
 .sheet-card h2 { margin-top: 0; }
