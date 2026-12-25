@@ -336,6 +336,25 @@
   function walkMinutes(distance) {
     return Math.max(1, Math.round((Number(distance) || 0) / 45));
   }
+  function lastKnownWalkMeters(parsed) {
+    if (!parsed) return 0;
+    const steps = parsed.steps || [];
+    for (let i = steps.length - 1; i >= 0; i--) {
+      const seg = steps[i];
+      if (!seg) continue;
+      if (seg.kind && seg.kind !== "walk") break;
+      const walkSteps = seg.walkSteps || [];
+      const fromSteps = walkSteps.reduce((sum, w) => sum + (Number(w.distance) || 0), 0);
+      if (fromSteps > 0) return Math.round(fromSteps);
+      if (Number(seg.distance) > 0) return Math.round(Number(seg.distance));
+    }
+    const raw = parsed.rawWalkSteps || [];
+    if (raw.length) {
+      const last = raw[raw.length - 1];
+      if (last && Number(last.distance) > 0) return Math.round(Number(last.distance));
+    }
+    return 0;
+  }
   function stepIcon(kind, action) {
     const a = String(action || "");
     if (kind === "arrive") return "🏁";
@@ -913,18 +932,11 @@
       cards[idx].speak = spokenFromScreen(cards[idx].action, cards[idx].landmark, lang);
       cards.splice(idx + 1, 1);
     }
-    if (cards.length < 4 && parsed && parsed.walkMeters) {
-      cards.splice(Math.max(0, cards.length - 1), 0, {
-        kind: "walk",
-        icon: "⬆️",
-        action: lang === "en" ? "Walk about 2 min to the hospital entrance" : lang === "zh-CN" ? "走约 2 分钟（90米）" : "行約 2 分鐘（90米）",
-        landmark: lang === "en" ? "[hospital entrance]" : lang === "zh-CN" ? "[医院入口]" : "[醫院入口]",
-        speak: spokenFromScreen(
-          lang === "en" ? "Walk about 2 min to the hospital entrance" : lang === "zh-CN" ? "走约 2 分钟（90米）" : "行約 2 分鐘（90米）",
-          lang === "en" ? "[hospital entrance]" : lang === "zh-CN" ? "[医院入口]" : "[醫院入口]",
-          lang
-        ),
-      });
+    const lastWalkMeters = lastKnownWalkMeters(parsed);
+    if (lastWalkMeters > 0 && cards.length >= 2 && cards[cards.length - 2].kind !== "walk") {
+      const arrive = cards.pop();
+      pushWalk(lastWalkMeters, "直行", hospitalLabel(hospital, lang) || "");
+      cards.push(arrive);
     }
     return cards.slice(0, 8);
   }
@@ -1076,6 +1088,7 @@
     walkMinutes,
     stripCompass,
     toHK,
+    toCN,
     displayPlaceName,
     englishPlaceName,
     hospitalLabel,

@@ -98,7 +98,7 @@
       }
       if (saved.specialty) state.specialty = saved.specialty;
       if (Array.isArray(saved.payments)) {
-        state.payments = saved.payments.filter((p) => p === "hk_voucher" || p === "gd_medicare");
+        state.payments = saved.payments.filter((p) => p === "hk_voucher" || p === "gd_medicare" || p === "commercial_direct");
       }
       if (saved.hospitalId && hospitalById(saved.hospitalId)) {
         const hospital = hospitalById(saved.hospitalId);
@@ -154,7 +154,7 @@
     const needs = [];
     if (!specOk) needs.push(specLabel());
     if (!payOk) {
-      const payKey = { hk_voucher: "payVoucher", gd_medicare: "payMedicare" };
+      const payKey = { hk_voucher: "payVoucher", gd_medicare: "payMedicare", commercial_direct: "payInsurance" };
       (state.payments || []).forEach((p) => needs.push(t(payKey[p] || p)));
     }
     return { needs: needs, match: bestMatchingHospital() };
@@ -495,12 +495,12 @@
         if (!ok) return resolve({ status: "error", parsed: null });
         try {
           const transfer = new AMap.Transfer({
-            city: origin.city,
-            cityd: hospital.city,
+            city: amapCity(origin.city),
+            cityd: amapCity(hospital.city),
             policy: AMap.TransferPolicy ? AMap.TransferPolicy.LEAST_TIME : 0,
           });
-          if (transfer.setCity) transfer.setCity(origin.city);
-          if (transfer.setCityd) transfer.setCityd(hospital.city);
+          if (transfer.setCity) transfer.setCity(amapCity(origin.city));
+          if (transfer.setCityd) transfer.setCityd(amapCity(hospital.city));
           const timer = setTimeout(() => resolve({ status: "error", parsed: null }), 12000);
           transfer.search(origin.lnglat, hospital.lnglat, (status, result) => {
             clearTimeout(timer);
@@ -648,8 +648,10 @@
     });
   }
   function searchNear(keyword, center, radius, city) {
-    const key = "near:" + keyword + ":" + center[0].toFixed(4) + "," + center[1].toFixed(4) + ":" + radius;
-    return E.enqueueAmap(key, () => liveNear(keyword, center, radius, city));
+    const word = amapKeyword(keyword);
+    const cityName = amapCity(city);
+    const key = "near:" + word + ":" + center[0].toFixed(4) + "," + center[1].toFixed(4) + ":" + radius;
+    return E.enqueueAmap(key, () => liveNear(word, center, radius, cityName));
   }
 
   function liveKeywordSearch(keyword, city) {
@@ -678,11 +680,18 @@
     });
   }
   function amapCity(city) {
-    return String(city || "").replace(/廣/g, "广").replace(/國/g, "国");
+    return amapKeyword(city);
+  }
+  function amapKeyword(text) {
+    return E.toCN(String(text || ""))
+      .replace(/藥/g, "药")
+      .replace(/飲/g, "饮")
+      .replace(/廳/g, "厅");
   }
   function searchKeyword(keyword, city) {
+    const word = amapKeyword(keyword);
     const cityName = amapCity(city);
-    return E.enqueueAmap("keyword:" + keyword + ":" + cityName, () => liveKeywordSearch(keyword, cityName));
+    return E.enqueueAmap("keyword:" + word + ":" + cityName, () => liveKeywordSearch(word, cityName));
   }
   function searchPlace(lnglat, lang) {
     const key = "regeo:" + Number(lnglat[0]).toFixed(5) + "," + Number(lnglat[1]).toFixed(5) + ":" + lang;
@@ -899,12 +908,9 @@
     }
   }
 
+  const PAYMENT_IDS = ["hk_voucher", "gd_medicare", "commercial_direct"];
   function selectedPayments() {
-    const checked = ["hk_voucher", "gd_medicare"].filter((k) => $("pay-" + k) && $("pay-" + k).checked);
-    if (state.payments.indexOf("commercial_direct") !== -1 && checked.indexOf("commercial_direct") === -1) {
-      checked.push("commercial_direct");
-    }
-    return checked;
+    return PAYMENT_IDS.filter((k) => $("pay-" + k) && $("pay-" + k).checked);
   }
 
   function resistanceOf(origin, parsed) {
@@ -952,7 +958,7 @@
     const amenity = { pharmacy: 0, park: 0, food: 0, hotel: 0 };
     const pois = [];
     if (state.amapReady) {
-      const pairs = [["藥房", "pharmacy"], ["公園", "park"], ["餐飲", "food"], ["酒店", "hotel"]];
+      const pairs = [["药房", "pharmacy"], ["公园", "park"], ["餐饮", "food"], ["酒店", "hotel"]];
       for (const pair of pairs) {
         const r = await searchNear(pair[0], hospital.lnglat, 1000, hospital.city);
         amenity[pair[1]] = r.count || 0;
@@ -989,7 +995,7 @@
       .map((o) => '<option value="' + o.id + '">' + escapeHtml(loc(o.name)) + "</option>")
       .join("");
     $("sel-origin").value = state.originId;
-    ["hk_voucher", "gd_medicare"].forEach((k) => {
+    PAYMENT_IDS.forEach((k) => {
       if ($("pay-" + k)) $("pay-" + k).checked = state.payments.indexOf(k) !== -1;
     });
     document.querySelectorAll("#spec-row .chip").forEach((btn) => {
@@ -1335,9 +1341,8 @@
     const list = $("lookup-steps");
     const note = $("lookup-note");
     if (!list || !note) return;
-    const lookedUp = !!(state.lookupSteps && state.lookupSteps.length);
-    note.textContent = lookedUp ? t("lookupIdle") : "";
-    note.classList.toggle("hidden", !lookedUp);
+    note.textContent = "";
+    note.classList.add("hidden");
     list.innerHTML = (state.lookupSteps || [])
       .map((step) => '<li class="done">' + escapeHtml(step) + "</li>")
       .join("");
@@ -1772,21 +1777,7 @@
   }
 
   async function buildBoards(origin, hospital, fresh) {
-    const pays = state.payments;
-    const hospitals = DATA.hospitals.filter((h) => E.hospitalMatchesPayments(h, pays));
-    const rankRows = [];
-    for (const h of hospitals) {
-      const parsed = h.id === hospital.id && fresh && fresh.parsed ? fresh.parsed : await resolveRoute(origin, h);
-      const res = resistanceOf(origin, parsed);
-      const specHit = (h.specialties || []).indexOf(state.specialty) !== -1;
-      rankRows.push({ hospital: h, parsed, res, door: parsed.totalMinutes, specHit });
-    }
-    rankRows.sort((a, b) => {
-      const cityA = state.allowCrossCity || a.hospital.city === origin.city ? 1 : 0;
-      const cityB = state.allowCrossCity || b.hospital.city === origin.city ? 1 : 0;
-      return Number(b.specHit) - Number(a.specHit) || cityB - cityA || a.res.total - b.res.total || a.door - b.door;
-    });
-    state.rankRows = rankRows;
+    state.rankRows = [];
     const portRows = [];
     for (const id of DATA.comparePortIds) {
       const o = originById(id);
@@ -1902,41 +1893,24 @@
         state.planQueued = true;
         return;
       }
-      await loadLandmarks(origin, hospital, parsed);
-      await loadAmenities(hospital);
-      if (stale()) {
-        state.planQueued = true;
-        return;
-      }
-      await buildBoards(origin, hospital, { parsed: parsed, driving: driving });
-      if (stale()) {
-        state.planQueued = true;
-        return;
-      }
-      if (state.preferEasiestPort && state.portRows[0] && state.portRows[0].origin.id !== origin.id) {
-        state.originId = state.portRows[0].origin.id;
-        state.preferEasiestPort = false;
-        state.planQueued = true;
-        renderControls();
-        markRouteDirty();
-        showPendingSurfaces();
-        renderPortCompare();
-        return;
-      }
+      const wantEasiestPort = !!state.preferEasiestPort;
       state.preferTop = false;
-      state.preferEasiestPort = false;
       state.parsed = parsed;
       state.driving = driving;
       pinTripFare(driving, origin, hospital);
       state.routeOrigin = origin;
       state.routeHospital = hospital;
+      state.landmarks = [];
+      state.portRows = [];
+      state.portCompareRows = [];
+      state.portCompareStatusKey = "portCompareLoading";
       state.trip = {
         originId: origin.id,
         hospitalId: hospital.id,
         parsed: parsed,
         driving: driving,
         resistance: null,
-        landmarks: state.landmarks.slice(),
+        landmarks: [],
       };
       const resistance = resistanceOf(origin, parsed);
       parsed.transitUnsuitable = tripUsesTaxi(parsed, resistance);
@@ -1949,7 +1923,6 @@
       state.cardIndex = 0;
       rebuildCards();
       if ($("taxi-sheet") && !$("taxi-sheet").classList.contains("hidden")) openTaxiSheet();
-      adoptLiveTrip(origin, hospital);
       renderBoard();
       renderConclusion();
       state.routeStatusKey = state.parsed && !state.parsed.estimated ? "liveRoute" : "offlineRoute";
@@ -1962,7 +1935,7 @@
         const driveNow = currentDrive();
         state.lookupSteps = state.pendingLookup.concat([
           t("lookupStepHospital", { name: loc(hospitalNow.name) }),
-          t("lookupStepCalls", { calls: [t("lookupCallWeather"), t("lookupCallRoute"), t("lookupCallDrive"), t("lookupCallNear"), t("lookupCallPlace")].join("、") }),
+          t("lookupStepCalls", { calls: [t("lookupCallWeather"), t("lookupCallRoute"), t("lookupCallDrive")].join("、") }),
           t("lookupStepResult", {
             detail: loc(hospitalNow.name) + " · " + (parsedNow ? parsedNow.walkMeters : "—") + t("meters") + " · " + (tripUsesTaxi(parsedNow, state.resistance) && driveNow.minutes ? driveNow.minutes : (parsedNow ? parsedNow.totalMinutes : "—")) + t("minutes") + " · " + t("yuan") + driveNow.taxiCost,
           }),
@@ -1977,6 +1950,46 @@
       syncOriginControl();
       renderConclusion();
       renderSentenceResult();
+      await loadLandmarks(origin, hospital, parsed);
+      if (stale()) {
+        state.planQueued = true;
+        return;
+      }
+      if (state.trip) state.trip.landmarks = state.landmarks.slice();
+      rebuildCards();
+      renderConclusion();
+      await loadAmenities(hospital);
+      if (stale()) {
+        state.planQueued = true;
+        return;
+      }
+      const resistanceAfterNear = resistanceOf(origin, parsed);
+      parsed.transitUnsuitable = tripUsesTaxi(parsed, resistanceAfterNear);
+      state.resistance = resistanceAfterNear;
+      if (state.trip) state.trip.resistance = resistanceAfterNear;
+      rebuildCards();
+      renderConclusion();
+      renderWeather();
+      await buildBoards(origin, hospital, { parsed: parsed, driving: driving });
+      if (stale()) {
+        state.planQueued = true;
+        return;
+      }
+      if (wantEasiestPort && state.portRows[0] && state.portRows[0].origin.id !== origin.id) {
+        state.originId = state.portRows[0].origin.id;
+        state.preferEasiestPort = false;
+        state.planQueued = true;
+        renderControls();
+        markRouteDirty();
+        showPendingSurfaces();
+        renderPortCompare();
+        return;
+      }
+      state.preferEasiestPort = false;
+      adoptLiveTrip(origin, hospital);
+      renderBoard();
+      renderPortCompare();
+      renderConclusion();
       confirmTripPlaces(origin, hospital);
     } catch (e) {
       plainLog(t("mapTitle"), t("offlineRoute"));
@@ -2493,9 +2506,9 @@
       renderConclusion();
       planRoute();
     });
-    ["hk_voucher", "gd_medicare"].forEach((k) => {
+    PAYMENT_IDS.forEach((k) => {
       on("pay-" + k, "change", () => {
-        state.payments = ["hk_voucher", "gd_medicare"].filter((k) => $("pay-" + k) && $("pay-" + k).checked);
+        state.payments = selectedPayments();
         state.preferTop = false;
         state.hospitalLocked = true;
         state.hospitalChangedFrom = "";
